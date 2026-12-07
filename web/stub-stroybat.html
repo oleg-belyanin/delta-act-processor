@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f172a">
+  <title>Отправка акта</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card2: #1a2236;
+      --text: #e5e7eb;
+      --muted: #8892a6;
+      --border: #1f2937;
+      --blue: #38bdf8;
+      --blue-dim: #0e7490;
+      --green: #22c55e;
+      --green-dim: #166534;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --orange: #f97316;
+      --radius: 14px;
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      padding-bottom: calc(82px + var(--safe-bottom));
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 16px 14px;
+    }
+
+    /* ── header ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .topbar h1 { font-size: 20px; font-weight: 700; }
+    .topbar .tag {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--blue-dim);
+      color: var(--blue);
+      font-weight: 600;
+    }
+
+    /* ── cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    input, select {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--text);
+      padding: 13px 12px;
+      font-size: 16px;
+      outline: none;
+      -webkit-appearance: none;
+    }
+    input:focus, select:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(56,189,248,0.15);
+    }
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238892a6' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* ── camera block ── */
+    .camera-block { position: relative; }
+    .camera-placeholder {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      min-height: 200px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: var(--bg);
+      color: var(--muted);
+      transition: border-color .2s, background .2s;
+      overflow: hidden;
+      position: relative;
+    }
+    .camera-placeholder:active { background: var(--card2); }
+    .camera-placeholder video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: var(--radius);
+    }
+    .camera-placeholder .icon {
+      font-size: 40px;
+      margin-bottom: 8px;
+      z-index: 1;
+    }
+    .camera-placeholder .label {
+      font-size: 15px;
+      font-weight: 600;
+      z-index: 1;
+      color: var(--muted);
+    }
+    .camera-placeholder .hint {
+      font-size: 12px;
+      margin-top: 4px;
+      z-index: 1;
+    }
+    .camera-placeholder.active {
+      border-color: var(--blue);
+    }
+    .camera-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    /* ── photo preview ── */
+    .preview-box {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #020617;
+      display: none;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+    }
+    .preview-box img {
+      display: block;
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+    }
+    .preview-box .remove-photo {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(0,0,0,.7);
+      color: #fff;
+      border: 0;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    /* ── buttons ── */
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 15px;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity .15s;
+      -webkit-appearance: none;
+    }
+    button:active { opacity: .8; }
+    button:disabled { opacity: .45; pointer-events: none; }
+
+    .btn-primary {
+      width: 100%;
+      background: var(--green);
+      color: #06111f;
+      font-size: 17px;
+      padding: 15px;
+      border-radius: 14px;
+    }
+    .btn-secondary {
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-accent {
+      background: var(--blue);
+      color: #06111f;
+    }
+    .btn-danger {
+      background: transparent;
+      color: var(--red);
+      border: 1px solid var(--red);
+    }
+    .btn-small {
+      padding: 8px 12px;
+      font-size: 13px;
+      border-radius: 10px;
+    }
+
+    /* ── sticky send bar ── */
+    .send-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      padding-bottom: calc(10px + var(--safe-bottom));
+      z-index: 100;
+    }
+    .send-bar-inner {
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    /* ── result ── */
+    .result-card {
+      display: none;
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+      text-align: center;
+      animation: fadeIn .25s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+    .result-card.accepted { background: var(--green-dim); border: 1px solid var(--green); }
+    .result-card.pending  { background: #3b3412; border: 1px solid var(--yellow); }
+    .result-card.rejected { background: #3b1117; border: 1px solid var(--red); }
+    .result-card.error    { background: #3b2010; border: 1px solid var(--orange); }
+
+    .result-card .status-icon { font-size: 40px; margin-bottom: 6px; }
+    .result-card .status-title { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+    .result-card .status-msg { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+
+    .recognized-table {
+      width: 100%;
+      margin: 0 auto 10px;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 14px;
+    }
+    .recognized-table td {
+      padding: 8px 4px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      vertical-align: top;
+    }
+    .recognized-table td:first-child {
+      color: var(--muted);
+      width: 45%;
+      font-size: 12px;
+    }
+    .recognized-table td:last-child {
+      font-weight: 600;
+    }
+    .result-card .reasons {
+      text-align: left;
+      font-size: 12px;
+      color: var(--muted);
+      list-style: disc;
+      padding-left: 20px;
+      margin: 4px 0;
+    }
+
+    .issues-box {
+      display: none;
+      text-align: left;
+      background: rgba(234, 179, 8, .12);
+      border: 1px solid rgba(234, 179, 8, .35);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 10px 0;
+    }
+    .issues-box h3 {
+      font-size: 13px;
+      margin-bottom: 8px;
+      color: #fde68a;
+    }
+    .issues-box ul {
+      list-style: disc;
+      padding-left: 18px;
+      color: #fef3c7;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .raw-toggle {
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      margin-top: 8px;
+      user-select: none;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .raw-toggle:hover { color: var(--text); }
+    .result-card pre {
+      display: none;
+      text-align: left;
+      background: rgba(0,0,0,.4);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 11px;
+      overflow-x: auto;
+      max-height: 180px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #9ca3af;
+      margin-top: 6px;
+    }
+
+    .mt-8 { margin-top: 8px; }
+    .mb-8 { margin-bottom: 8px; }
+
+    /* ── progress (распознавание) ── */
+    .progress-card {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 16px;
+      margin-bottom: 12px;
+      text-align: center;
+      animation: fadeIn .25s ease;
+    }
+    .spinner {
+      width: 46px;
+      height: 46px;
+      margin: 0 auto 14px;
+      border: 4px solid rgba(56,189,248,.18);
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .progress-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .progress-timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--blue);
+    }
+    .progress-hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    /* ── Stroybat data drawer ── */
+    .drawer-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.55);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s ease;
+    }
+    .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      max-height: 88dvh;
+      background: var(--card);
+      border-radius: 20px 20px 0 0;
+      border: 1px solid var(--border);
+      border-bottom: 0;
+      z-index: 201;
+      transform: translateY(100%);
+      transition: transform .28s cubic-bezier(.2,.8,.2,1);
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateY(0); }
+
+    .drawer-handle {
+      width: 44px; height: 5px;
+      border-radius: 999px;
+      background: var(--border);
+      margin: 10px auto 4px;
+      flex: none;
+    }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      flex: none;
+    }
+    .drawer-head h2 { font-size: 16px; font-weight: 700; }
+    .drawer-close {
+      background: transparent; color: var(--muted);
+      font-size: 24px; padding: 0 6px; line-height: 1;
+    }
+    .drawer-body {
+      overflow-y: auto;
+      padding: 14px 16px;
+      flex: 1 1 auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .drawer-foot {
+      padding: 12px 16px calc(12px + var(--safe-bottom));
+      border-top: 1px solid var(--border);
+      flex: none;
+      display: flex;
+      gap: 8px;
+    }
+    .drawer-note {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- Header -->
+  <div class="topbar">
+    <h1>Отправка акта</h1>
+    <span class="tag">Stroybat</span>
+  </div>
+
+  <!-- Camera -->
+  <div class="card camera-block">
+    <label>Фото акта</label>
+    <div class="camera-placeholder" id="cameraPlaceholder">
+      <span class="icon">📷</span>
+      <span class="label">Нажмите чтобы снять акт</span>
+      <span class="hint">или выберите из галереи</span>
+    </div>
+    <input type="file" id="imageInputCamera" accept="image/*" capture="environment" style="display:none">
+    <input type="file" id="imageInputGallery" accept="image/*" style="display:none">
+    <div class="preview-box" id="previewBox">
+      <img id="preview" alt="Фото акта">
+      <button class="remove-photo" id="removePhoto" type="button">&times;</button>
+    </div>
+    <canvas id="snapshotCanvas" style="display:none"></canvas>
+    <div class="camera-actions">
+      <button class="btn-accent btn-small" id="openCameraBtn" type="button">Открыть камеру</button>
+      <button class="btn-secondary btn-small" id="galleryBtn" type="button">Галерея</button>
+    </div>
+  </div>
+
+  <!-- API-ключ: штатный запуск требует его (REQUIRE_API_KEY=true). Значение запоминается в localStorage. -->
+  <div class="card">
+    <label for="apiKeyInput">API-ключ</label>
+    <input type="password" id="apiKeyInput" placeholder="Для режима без ключа (REQUIRE_API_KEY=false) оставьте пустым" autocomplete="off">
+  </div>
+
+  <!-- Параметры запроса, как их присылает Stroybat. Номер акта сверяется с номером на фото. -->
+  <div class="card">
+    <label for="actNumberInput">Номер акта (из Stroybat)</label>
+    <input type="text" id="actNumberInput" placeholder="Например: СЗ 13-10005. Если заполнить, сервер сверит с номером на фото" autocomplete="off">
+    <label for="engineerIdInput" style="margin-top:10px">ID инженера</label>
+    <input type="text" id="engineerIdInput" placeholder="demo-engineer" autocomplete="off">
+  </div>
+
+  <!-- Данные акта (аналог stroybat_data). Сохраняются на сервере; сверяется с фото пока только номер акта (поле выше). -->
+  <div class="card">
+    <button class="btn-secondary" id="openDataBtn" type="button" style="width:100%">
+      📋 Данные акта (из Stroybat)
+    </button>
+  </div>
+
+  <!-- Progress (распознавание) -->
+  <div class="progress-card" id="progressCard">
+    <div class="spinner"></div>
+    <div class="progress-title">Распознаём акт…</div>
+    <div class="progress-timer" id="progressTimer">0 с</div>
+    <div class="progress-hint">Обычно 15–60 секунд, при загрузке сервера до 2 минут</div>
+  </div>
+
+  <!-- Result -->
+  <div class="result-card" id="resultCard">
+    <div class="status-icon" id="statusIcon"></div>
+    <div class="status-title" id="resultTitle"></div>
+    <div class="status-msg" id="resultMessage"></div>
+    <div class="issues-box" id="issuesBox">
+      <h3>Что нужно проверить или написать разборчивее</h3>
+      <ul id="issuesList"></ul>
+    </div>
+    <table class="recognized-table" id="recognizedTable"></table>
+    <ul class="reasons" id="reasonsList"></ul>
+    <div class="raw-toggle" id="rawToggle" onclick="toggleRaw()">Технический JSON ▸</div>
+    <pre id="resultJson"></pre>
+  </div>
+
+</div>
+
+<!-- Sticky send bar -->
+<div class="send-bar">
+  <div class="send-bar-inner">
+    <button class="btn-primary" id="sendButton" type="button">
+      <span id="sendButtonText">Распознать акт</span>
+      <span id="sendButtonSpinner" style="display:none">⏳</span>
+    </button>
+  </div>
+</div>
+
+<!-- Stroybat data drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="dataDrawer">
+  <div class="drawer-handle"></div>
+  <div class="drawer-head">
+    <h2>Данные акта (Stroybat)</h2>
+    <button class="drawer-close" id="closeDrawerBtn" type="button">&times;</button>
+  </div>
+  <div class="drawer-body">
+    <div class="drawer-note">
+      Эти данные в Stroybat уже заполнены — их присылают вместе с фото. ФИО заказчика,
+      должность и печать намеренно не передаются (их должна определить нейросеть).
+    </div>
+
+    <label for="sbActNumber">Номер акта</label>
+    <input id="sbActNumber" placeholder="СЗ 13 - 10005" autocomplete="off">
+
+    <label for="sbDate">Дата</label>
+    <input id="sbDate" placeholder="ДД.ММ.ГГГГ" autocomplete="off">
+
+    <label for="sbClient">Клиент (организация)</label>
+    <input id="sbClient" placeholder="ИП Орлов В.Г." autocomplete="off">
+
+    <label for="sbObjectNumber">Номер объекта</label>
+    <input id="sbObjectNumber" placeholder="ОБ 100 - 1000" autocomplete="off">
+
+    <label for="sbAddress">Адрес</label>
+    <input id="sbAddress" placeholder="г. Москва, ул. …" autocomplete="off">
+
+    <label for="sbCompletedWorks">Выполненные работы</label>
+    <input id="sbCompletedWorks" placeholder="Замена ИП 212-45 ШС 4" autocomplete="off">
+
+    <label for="sbGrandTotal">Итого (сумма)</label>
+    <input id="sbGrandTotal" inputmode="decimal" placeholder="500" autocomplete="off">
+
+    <label for="sbExecutor">Исполнитель</label>
+    <input id="sbExecutor" placeholder="Сидоров С.С." autocomplete="off">
+  </div>
+  <div class="drawer-foot">
+    <button class="btn-secondary" id="clearDataBtn" type="button" style="flex:0 0 auto">Очистить</button>
+    <button class="btn-accent" id="applyDataBtn" type="button" style="flex:1 1 auto">Готово</button>
+  </div>
+</div>
+
+<script>
+  // DOM refs
+  const $ = (s) => document.getElementById(s);
+  const cameraPlaceholder = $('cameraPlaceholder');
+  const imageInputCamera = $('imageInputCamera');
+  const imageInputGallery = $('imageInputGallery');
+  const apiKeyInput = $('apiKeyInput');
+  const previewBox = $('previewBox');
+  const preview = $('preview');
+  const snapshotCanvas = $('snapshotCanvas');
+  const resultCard = $('resultCard');
+  const progressCard = $('progressCard');
+  const progressTimer = $('progressTimer');
+  const statusIcon = $('statusIcon');
+  const resultTitle = $('resultTitle');
+  const resultMessage = $('resultMessage');
+  const reasonsList = $('reasonsList');
+  const issuesBox = $('issuesBox');
+  const issuesList = $('issuesList');
+  const resultJson = $('resultJson');
+  const recognizedTable = $('recognizedTable');
+  const rawToggle = $('rawToggle');
+  const sendButton = $('sendButton');
+  const sendButtonText = $('sendButtonText');
+  const sendButtonSpinner = $('sendButtonSpinner');
+
+  // Stroybat data drawer refs
+  const drawerOverlay = $('drawerOverlay');
+  const dataDrawer = $('dataDrawer');
+  const DATA_FIELDS = {
+    sbActNumber: 'act_number',
+    sbDate: 'date',
+    sbClient: 'client',
+    sbObjectNumber: 'object_number',
+    sbAddress: 'address',
+    sbCompletedWorks: 'completed_works',
+    sbGrandTotal: 'grand_total',
+    sbExecutor: 'executor_name',
+  };
+
+  let selectedImageFile = null;
+  let cameraStream = null;
+
+  // ── helpers ──
+  function generateRequestId() { return `REQ-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
+
+  // ── image handling ──
+  function setSelectedFile(file) {
+    if (!file) return;
+    selectedImageFile = file;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      preview.src = reader.result;
+      previewBox.style.display = 'block';
+      cameraPlaceholder.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearPhoto() {
+    selectedImageFile = null;
+    imageInputCamera.value = '';
+    imageInputGallery.value = '';
+    preview.src = '';
+    previewBox.style.display = 'none';
+    cameraPlaceholder.style.display = '';
+    stopCamera();
+  }
+
+  // ── camera ──
+  async function startCamera() {
+    try {
+      if (cameraStream) stopCamera();
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } },
+        audio: false
+      });
+      const video = document.createElement('video');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('autoplay', '');
+      video.muted = true;
+      video.srcObject = cameraStream;
+      video.play().catch(() => {});
+      video.style.position = 'absolute';
+      video.style.inset = '0';
+      video.style.width = '100%';
+      video.style.height = '100%';
+      video.style.objectFit = 'cover';
+      video.style.borderRadius = 'var(--radius)';
+      video.style.zIndex = '0';
+
+      // remove old video if any
+      const old = cameraPlaceholder.querySelector('video');
+      if (old) old.remove();
+      cameraPlaceholder.appendChild(video);
+      cameraPlaceholder.classList.add('active');
+      cameraPlaceholder.querySelector('.icon').textContent = '📸';
+      cameraPlaceholder.querySelector('.label').textContent = 'Нажмите чтобы сделать снимок';
+    } catch (err) {
+      alert('Камера недоступна: ' + err.message);
+    }
+  }
+
+  function stopCamera() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(t => t.stop());
+      cameraStream = null;
+    }
+    const video = cameraPlaceholder.querySelector('video');
+    if (video) video.remove();
+    cameraPlaceholder.classList.remove('active');
+    cameraPlaceholder.querySelector('.icon').textContent = '📷';
+    cameraPlaceholder.querySelector('.label').textContent = 'Нажмите чтобы снять акт';
+  }
+
+  function captureCameraImage() {
+    const video = cameraPlaceholder.querySelector('video');
+    if (!video || !cameraStream) return;
+
+    snapshotCanvas.width = video.videoWidth;
+    snapshotCanvas.height = video.videoHeight;
+    const ctx = snapshotCanvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, snapshotCanvas.width, snapshotCanvas.height);
+
+    snapshotCanvas.toBlob((blob) => {
+      if (!blob) return;
+      const ts = generateRequestId();
+      const file = new File([blob], `${ts}.jpg`, { type: 'image/jpeg' });
+      setSelectedFile(file);
+      stopCamera();
+    }, 'image/jpeg', 0.92);
+  }
+
+  // ── result rendering ──
+  const FIELD_LABELS = {
+    act_type: 'Тип акта',
+    form_kind: 'Форма',
+    form_number: 'Номер формы',
+    act_number: 'Номер акта',
+    date: 'Дата',
+    client: 'Клиент',
+    object_number: 'Номер объекта',
+    address: 'Адрес',
+    customer_person_name: 'Представитель заказчика',
+    customer_person_position: 'Должность',
+    system_details: 'Детализация системы',
+    system_details_other: 'Детализация: другое',
+    work_category: 'Категория работ',
+    work_category_other: 'Категория: другое',
+    items: 'Товары / услуги',
+    grand_total: 'Итого',
+    completed_works: 'Выполненные работы',
+    executor_name: 'Исполнитель',
+    executor_signature_present: 'Подпись исполнителя',
+    customer_name: 'Заказчик',
+    customer_signature_present: 'Подпись заказчика',
+    stamp_present: 'Печать',
+    stamp_absent_note_present: 'Отметка "печать отсутствует"',
+    work_description: 'Описание работ',
+    work_volume: 'Объём работ',
+  };
+
+  const TYPE_NAMES = {
+    service_delta: 'СЗ Дельта',
+    service_rustelecom: 'СЗ Рустелеком',
+    reglament_delta: 'РЗ Дельта',
+    reglament_rustelecom: 'РЗ Рустелеком',
+  };
+
+  const FORM_NAMES = {
+    service_dk_delta: 'Форма-13. Сервисный АКТ ДК - Дельта',
+  };
+
+  function showResult(payload, httpStatus) {
+    const s = payload.status || (httpStatus >= 400 ? 'ERROR' : 'UNKNOWN');
+    const msg = payload.message || '';
+    const rd = payload.recognized_data || {};
+    const hasRecognizedData = Object.values(rd).some((v) => v !== null && v !== '' && !(Array.isArray(v) && v.length === 0) && v !== undefined);
+    const displayStatus = hasRecognizedData && s !== 'ERROR' ? 'RECOGNIZED' : s;
+
+    resultCard.style.display = 'block';
+    resultCard.className = 'result-card';
+    resultCard.classList.add(
+      displayStatus === 'ACCEPTED' || displayStatus === 'RECOGNIZED' ? 'accepted' :
+      displayStatus === 'PENDING_REVIEW' ? 'pending' :
+      displayStatus === 'REJECTED' ? 'rejected' : 'error'
+    );
+
+    const icons = { ACCEPTED: '✅', RECOGNIZED: '📝', PENDING_REVIEW: '⏳', REJECTED: '❌', ERROR: '⚠️' };
+    const titles = { ACCEPTED: 'Акт принят', RECOGNIZED: 'Акт распознан', PENDING_REVIEW: 'Требуется проверка', REJECTED: 'Нужно исправить акт', ERROR: 'Ошибка' };
+
+    statusIcon.textContent = icons[displayStatus] || '⚠️';
+    resultTitle.textContent = titles[displayStatus] || 'Ответ';
+    let shownMsg = msg;
+    if (payload.error_code === 'MODEL_UNAVAILABLE') {
+      resultTitle.textContent = 'Сервис временно недоступен';
+      shownMsg = msg + ' Фото переснимать не нужно — отправьте то же фото позже.';
+    }
+    resultMessage.textContent = hasRecognizedData ? 'Проверьте распознанные поля и исправьте неточности перед дальнейшей отправкой.' : shownMsg;
+
+    // recognized data table
+    recognizedTable.innerHTML = '';
+    const rows = [];
+    for (const [key, label] of Object.entries(FIELD_LABELS)) {
+      let val = rd[key];
+      if (val === null || val === undefined || val === '') continue;
+      if (Array.isArray(val) && val.length === 0) continue;
+      if (key === 'act_type') val = TYPE_NAMES[val] || val;
+      if (key === 'form_kind') val = FORM_NAMES[val] || val;
+      if (key === 'work_volume' && typeof val === 'number') val = val.toFixed(1);
+      rows.push(`<tr><td>${label}</td><td>${formatValue(val)}</td></tr>`);
+    }
+    if (rows.length) {
+      recognizedTable.innerHTML = rows.join('');
+      recognizedTable.style.display = '';
+    } else {
+      recognizedTable.style.display = 'none';
+    }
+
+    // engineer-facing correction issues
+    issuesList.innerHTML = '';
+    const issues = Array.isArray(payload.issues) ? payload.issues : [];
+    if (issues.length) {
+      issues.forEach((issue) => {
+        const li = document.createElement('li');
+        const fieldLabel = issue.field && FIELD_LABELS[issue.field] ? `${FIELD_LABELS[issue.field]}: ` : '';
+        li.textContent = fieldLabel + (issue.message || String(issue));
+        issuesList.appendChild(li);
+      });
+      issuesBox.style.display = 'block';
+    } else {
+      issuesBox.style.display = 'none';
+    }
+
+    // reasons / warnings
+    reasonsList.innerHTML = '';
+    // issues уже содержит причины отказа и предупреждения; отдельные списки — только если issues пуст
+    if (!issues.length && Array.isArray(payload.rejection_reasons)) {
+      payload.rejection_reasons.forEach(r => {
+        const li = document.createElement('li');
+        li.textContent = typeof r === 'object' ? (r.message || JSON.stringify(r)) : String(r);
+        reasonsList.appendChild(li);
+      });
+    }
+    if (!issues.length && Array.isArray(payload.validation_warnings)) {
+      payload.validation_warnings.forEach(w => {
+        const li = document.createElement('li');
+        li.textContent = typeof w === 'object' ? (w.message || JSON.stringify(w)) : String(w);
+        reasonsList.appendChild(li);
+      });
+    }
+    if (Array.isArray(rd.warnings)) {
+      rd.warnings.forEach(w => {
+        const li = document.createElement('li');
+        li.textContent = typeof w === 'object' ? (w.message || JSON.stringify(w)) : String(w);
+        reasonsList.appendChild(li);
+      });
+    }
+
+    resultJson.textContent = JSON.stringify(payload, null, 2);
+    resultJson.style.display = 'none';
+    rawToggle.textContent = 'Технический JSON ▸';
+    resultCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function toggleRaw() {
+    const showing = resultJson.style.display !== 'none';
+    if (showing) {
+      resultJson.style.display = 'none';
+      rawToggle.textContent = 'Технический JSON ▸';
+    } else {
+      resultJson.style.display = 'block';
+      rawToggle.textContent = 'Технический JSON ▾';
+    }
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function formatValue(val) {
+    if (typeof val === 'boolean') return val ? 'Да' : 'Нет';
+    if (Array.isArray(val)) {
+      if (val.length && val[0] && typeof val[0] === 'object') {
+        const cell = (v) => v === null || v === undefined || v === '' ? '—' : escapeHtml(String(v));
+        const tdStyle = 'padding:4px 8px 4px 0;vertical-align:top';
+        const tdNum = tdStyle + ';text-align:right';
+        const thStyle = 'padding:4px 8px 4px 0;font-weight:500;text-align:left';
+        const rows = val.map((item) => {
+          const it = item && typeof item === 'object' ? item : { name: item };
+          return `
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.1)">
+            <td style="${tdStyle}">${cell(it.code)}</td>
+            <td style="${tdStyle}">${cell(it.name)}</td>
+            <td style="${tdStyle}">${cell(it.unit)}</td>
+            <td style="${tdNum}">${cell(it.price)}</td>
+            <td style="${tdNum}">${cell(it.quantity)}</td>
+            <td style="${tdNum}">${cell(it.total)}</td>
+          </tr>`;
+        }).join('');
+        return `
+          <table style="width:100%;font-size:12px;border-collapse:collapse">
+            <thead>
+              <tr style="color:#8892a6;border-bottom:1px solid rgba(255,255,255,0.1)">
+                <th style="${thStyle}">Код</th>
+                <th style="${thStyle}">Наименование</th>
+                <th style="${thStyle}">Ед.</th>
+                <th style="${thStyle};text-align:right">Цена</th>
+                <th style="${thStyle};text-align:right">Кол-во</th>
+                <th style="${thStyle};text-align:right">Сумма</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `;
+      }
+      return escapeHtml(val.map(v => (v && typeof v === 'object') ? JSON.stringify(v) : String(v)).join(', '));
+    }
+    if (typeof val === 'object') return `<pre style="display:block;margin:0;background:#f8fafc;color:#334155;max-height:180px">${escapeHtml(JSON.stringify(val, null, 2))}</pre>`;
+    return escapeHtml(String(val));
+  }
+
+  // ── Stroybat data drawer ──
+  function openDrawer() { drawerOverlay.classList.add('open'); dataDrawer.classList.add('open'); }
+  function closeDrawer() { drawerOverlay.classList.remove('open'); dataDrawer.classList.remove('open'); }
+
+  function clearData() {
+    Object.keys(DATA_FIELDS).forEach((id) => { $(id).value = ''; });
+  }
+
+  function collectStroybatData() {
+    const data = {};
+    for (const [id, key] of Object.entries(DATA_FIELDS)) {
+      const raw = ($(id).value || '').trim();
+      if (!raw) continue;
+      if (key === 'grand_total') {
+        const n = parseFloat(raw.replace(',', '.'));
+        data[key] = Number.isFinite(n) ? n : raw;
+      } else {
+        data[key] = raw;
+      }
+    }
+    return data;
+  }
+
+  // ── progress timer ──
+  let progressInterval = null;
+  let progressStartedAt = 0;
+  function startProgress() {
+    progressStartedAt = Date.now();
+    resultCard.style.display = 'none';
+    progressCard.style.display = 'block';
+    progressTimer.textContent = '0 с';
+    progressInterval = setInterval(() => {
+      const sec = Math.floor((Date.now() - progressStartedAt) / 1000);
+      progressTimer.textContent = formatSeconds(sec);
+    }, 250);
+  }
+  function stopProgress() {
+    if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
+    progressCard.style.display = 'none';
+  }
+  function formatSeconds(sec) {
+    if (sec < 60) return sec + ' с';
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  // ── send ──
+  async function sendAct() {
+    const file = selectedImageFile;
+    if (!file) {
+      alert('Сначала сделайте или выберите фото акта');
+      return;
+    }
+
+    const body = new FormData();
+    body.append('request_id', generateRequestId());
+    body.append('engineer_id', ($('engineerIdInput').value || '').trim() || 'demo-engineer');
+    body.append('act_number', ($('actNumberInput').value || '').trim());
+    body.append('image', file, file.name || 'act.jpg');
+
+    // данные, которые в реальном Stroybat уже заполнены и отправляются вместе с фото
+    const stroybatData = collectStroybatData();
+    if (Object.keys(stroybatData).length) {
+      body.append('stroybat_data', JSON.stringify(stroybatData));
+    }
+
+    const headers = {};
+    const apiKey = (localStorage.getItem('stub_api_key') || '').trim();
+    if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+    sendButton.disabled = true;
+    startProgress();
+
+    const ctrl = new AbortController();
+    const timeoutId = setTimeout(() => ctrl.abort(), 180000);
+
+    let payload;
+    let httpStatus = 0;
+    try {
+      const resp = await fetch('/process-act', { method: 'POST', headers, body, signal: ctrl.signal });
+      httpStatus = resp.status;
+      const rawText = await resp.text();
+      try {
+        payload = JSON.parse(rawText);
+      } catch {
+        payload = {
+          status: 'ERROR',
+          message: 'API вернул не JSON',
+          error_code: 'NON_JSON_RESPONSE',
+          error_detail: rawText.slice(0, 500)
+        };
+      }
+    } catch (err) {
+      payload = err && err.name === 'AbortError'
+        ? { status: 'ERROR', message: 'Сервер долго отвечает. Попробуйте ещё раз.', error_code: 'TIMEOUT' }
+        : { status: 'ERROR', message: 'Нет связи с сервером', error_code: 'NETWORK_ERROR', error_detail: String(err && err.message || err) };
+    } finally {
+      clearTimeout(timeoutId);
+      sendButton.disabled = false;
+      stopProgress();
+    }
+
+    try {
+      showResult(payload, httpStatus);
+    } catch (renderErr) {
+      resultCard.style.display = 'block';
+      resultCard.className = 'result-card error';
+      statusIcon.textContent = '⚠️';
+      resultTitle.textContent = 'Ошибка отображения';
+      resultMessage.textContent = String(renderErr && renderErr.message || renderErr);
+      resultJson.textContent = JSON.stringify(payload, null, 2);
+      resultJson.style.display = 'block';
+    }
+  }
+
+  // ── event wiring ──
+  sendButton.addEventListener('click', sendAct);
+
+  $('openDataBtn').addEventListener('click', openDrawer);
+  $('closeDrawerBtn').addEventListener('click', closeDrawer);
+  $('applyDataBtn').addEventListener('click', closeDrawer);
+  $('clearDataBtn').addEventListener('click', clearData);
+  drawerOverlay.addEventListener('click', closeDrawer);
+
+  cameraPlaceholder.addEventListener('click', () => {
+    if (cameraStream) {
+      captureCameraImage();
+    } else {
+      // camera not started — open camera picker
+      imageInputCamera.click();
+    }
+  });
+
+  $('openCameraBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    startCamera();
+  });
+
+  $('galleryBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    imageInputGallery.click();
+  });
+
+  imageInputCamera.addEventListener('change', () => {
+    if (imageInputCamera.files[0]) setSelectedFile(imageInputCamera.files[0]);
+  });
+
+  imageInputGallery.addEventListener('change', () => {
+    if (imageInputGallery.files[0]) setSelectedFile(imageInputGallery.files[0]);
+  });
+
+  $('removePhoto').addEventListener('click', (e) => {
+    e.stopPropagation();
+    clearPhoto();
+  });
+
+  window.addEventListener('pagehide', stopCamera);
+
+  apiKeyInput.value = localStorage.getItem('stub_api_key') || '';
+  apiKeyInput.addEventListener('change', () => {
+    localStorage.setItem('stub_api_key', apiKeyInput.value.trim());
+  });
+
+</script>
+
+</body>
+</html>

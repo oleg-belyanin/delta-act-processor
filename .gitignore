@@ -1,0 +1,92 @@
+# ── Модели и веса (огромные, не в репозиторий) ──
+/models/
+/Qwen3-VL-8B
+/Qwen3-VL-8B-Instruct
+
+# ── Загруженные скан-актов и обучающие фото (большие + чувствительные) ──
+/static/acts/
+/stage1_demo/acts_train/
+/stage1_demo/acts_demo/
+
+# ── Артефакты обучения и датасет ──
+/stage1_demo/dataset/
+/stage1_demo/results/
+/stage1_demo/eval/
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ── Node / frontend ──
+node_modules/
+frontend/dist/
+frontend/build/
+
+# ── Логи и временные файлы ──
+*.log
+train_log.txt
+
+# ── ОС / редактор / секреты ──
+.DS_Store
+*.swp
+.env
+.env.*
+!.env.example
+
+# ── Временные файлы проекта ──
+/0
+README_REPLACE.txt
+
+# ── Serena и временные файлы агентов ──
+/.serena/cache/
+/.serena/claude_tmp/
+/.serena/project.local.yml
+
+# Пакет для проверки эталонов (фото с ФИО и адресами)
+/Проверка_эталонов_Форма-13/
+/Проверка_эталонов_Форма-13.zip
+
+# Разметка (ФИО/адреса из реальных актов), бэкапы БД, кэши тестов
+/stage1_demo/labels/
+/stage1_demo/labels_back/
+/backups/
+.pytest_cache/
+docker/api/acts_train/
+docker/api/dataset/
+docker/api/labels/
+docker/api/models/
+docker/api/models_base/
+docker/api/results/
+docker/api/static/
+docker/api/config/
+docker/api/prompts/
+docker/api/scripts/
+*.zip
+
+# Внутренние отчёты замеров (содержат ФИО/номера из реальных актов), результаты сканирования, файлы Office
+/reports/
+~$*
+.~lock.*#
+
+# Реальный пример для промпта (персональные данные) — только локально
+*.local.json
+
+# Сертификаты предприятия для HTTPS (ключ не коммитим)
+/docker/nginx/certs/*
+!/docker/nginx/certs/.gitkeep
+
+# Внутренние документы встреч и планов в корне
+/*.docx
+/Требования MVP — сверка актов/
+
+# Архив Формы-13 (выведена из работы) и обороты Формы-15 — фото и разметка с ПДн
+/stage1_demo/archive_form13/
+/stage1_demo/acts_form15_back/
+/new_act/
+/Проверка_эталонов_Форма-15/
+/Проверка_эталонов_Форма-15.zip
+/stage1_demo/labels_backup_*/
+/stage1_demo/labels_back_backup_*/

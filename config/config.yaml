@@ -1,0 +1,21 @@
+integration:
+  mode: webhook
+  manual_review_enabled: false
+neural_network:
+  vllm_url: http://vllm:8000
+  model: qwen3-vl
+  # 0/null = использовать значение по умолчанию из кода/окружения
+  lora_adapter: ''
+  max_tokens: 0
+  max_image_side: 0
+  region_passes: null
+processing:
+  ocr_timeout: 0
+  ocr_attempts: 0
+  confidence_threshold: 0
+  max_image_mb: 0
+  test_mode_enabled: false
+training:
+  auto_retrain_enabled: false
+  min_new_labels: 5
+  auto_retrain_time: ''

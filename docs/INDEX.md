@@ -1,0 +1,73 @@
+# Карта документов проекта
+
+Актуализировано 07.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
+
+## Входные точки (корень проекта)
+
+| Документ | Назначение |
+| --- | --- |
+| [../README.md](../README.md) | Первое знакомство, быстрый старт, структура папок |
+| [../ONBOARDING.md](../ONBOARDING.md) | Главная навигация: назначение, карта кода, потоки данных, куда идти с задачей |
+| [../HANDOFF.md](../HANDOFF.md) | Пакет поставки + список «исправить перед деплоем» и планы доработки |
+| [../INSTALLATION.md](../INSTALLATION.md), [../HTTPS_SETUP.md](../HTTPS_SETUP.md) | Установка и HTTPS |
+
+## Бизнес-документы (docs/)
+
+| Документ | Назначение |
+| --- | --- |
+| [Требования MVP — сверка актов.docx](Требования%20MVP%20—%20сверка%20актов.docx) | Требования к MVP по итогам встречи 08.10.2026: критичные поля, сценарий, пилот |
+| [План доработки Октябрь.docx](План%20доработки%20Октябрь.docx) | План внедрения сверки V2-guard: этапы 1–5, вопросы к Стройбату, критерии включения |
+
+## Эксплуатация и интеграция приложения (docs/)
+
+| Документ | Для кого |
+| --- | --- |
+| [technical_manual.md](technical_manual.md) | IT: установка, запуск, обновление, бэкап, логи, обучение |
+| [project_overview.md](project_overview.md) | Все: описание проекта и папок |
+| [beginner_manual.md](beginner_manual.md) | Операторы без технических знаний |
+| [security_overview.md](security_overview.md) | ИБ: компоненты, порты, потоки данных, ПДн, секреты, остаточные риски |
+| [pre_audit_checklist.md](pre_audit_checklist.md) | IT: что проверить перед аудитом и деплоем |
+| [disaster_recovery.md](disaster_recovery.md) | IT: восстановление после сбоя |
+| [gpu_server_check.md](gpu_server_check.md) | IT: проверка на GPU-сервере |
+| [model_switching.md](model_switching.md) | Админ: переключение моделей, LoRA, откат |
+| [mac_setup.md](mac_setup.md) | Запуск на Mac (Apple Silicon, MLX) |
+| [known_issues.md](known_issues.md) | Все: известные ограничения и риски |
+| [hint_verification.md](hint_verification.md) | Разработка: сверка акта с данными заявки (подсказки), результаты исследования |
+| [stroybat_api_contract.md](stroybat_api_contract.md) | Разработчики Стройбата: API отправки фото/данных и разбор ответа |
+| `stroybat_api_methods_review.docx` | Разбор методов API Стройбата (05.10) |
+
+## Архитектура LLM-платформы (docs/)
+
+Отдельный контур (общая LLM для OpenCode, DeltaChat, n8n, AI-протокол, OCR):
+
+| Документ | Назначение |
+| --- | --- |
+| `LLM_platform_infrastructure_v1.11.docx` | ⭐ Текущая версия: размещение компонентов, ресурсы, расчёт VRAM и нагрузки |
+| `LLM_platform_infrastructure_scheme_v2.drawio` / `.svg` | Текущая схема размещения и разрешённых соединений |
+| [archive/platform/](archive/platform) | Версии 1.0–1.10 и старая схема (v1) — только для истории |
+
+## Данные и обучение (stage1_demo/)
+
+| Документ | Назначение |
+| --- | --- |
+| [FORM_SCHEMAS.md](../stage1_demo/FORM_SCHEMAS.md) | Поля форм (Форма-15 текущая, Форма-13 историческая) |
+| [LABELING_GUIDE.md](../stage1_demo/LABELING_GUIDE.md) | Правила разметки |
+| [SERVER_TRAINING_PREP.md](../stage1_demo/SERVER_TRAINING_PREP.md) | Подготовка к обучению на арендованном GPU-сервере |
+| [README.md](../stage1_demo/README.md) | Обзор папки данных |
+| `prompts/`, `results/`, `eval/` | Промпты по формам; отчёты прогонов и проверок |
+
+Контроль качества разметки: [../Проверка_эталонов_Форма-15/Сверка_с_Yandex_OCR.md](../Проверка_эталонов_Форма-15/Сверка_с_Yandex_OCR.md).
+
+## Отчёты и результаты (reports/)
+
+| Документ | Назначение |
+| --- | --- |
+| [accuracy_report_mac.md](../reports/accuracy_report_mac.md) | Точность распознавания Формы-13 (Mac, MLX), 24.09 |
+| [testing_results.md](../reports/testing_results.md) | Сравнение моделей и конвейеров: базовые 32B/35B vs дообученная 8B, Yandex/Paddle рукопись, 24–25.09 |
+| [openrouter_benchmark.md](../reports/openrouter_benchmark.md) | Замеры внешних моделей через OpenRouter |
+| `security/` | Артефакты ИБ: pip-freeze, отчёты Trivy |
+| `act_processor/` | ⚠️ **Замороженный снапшот всего проекта на 16.10.2026** (аудит). Не использовать как актуальные документы — живые копии лежат в своих местах |
+
+## Архив (docs/archive/)
+
+Устаревшие документы, сохранённые для истории (см. [archive/README.md](archive/README.md)): старые планы этапов, STATUS/STAGES/TRAINING_STEPS, версии 1.0–1.10 платформенной архитектуры.

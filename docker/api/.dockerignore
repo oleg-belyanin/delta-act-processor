@@ -1,0 +1,17 @@
+# Данные и точки монтирования: в образ не попадают (подключаются томами, см. docker-compose.yml)
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+acts_train/
+labels/
+labels_back/
+acts_form15_back/
+dataset/
+models/
+models_base/
+static/
+results/
+config/
+prompts/
+scripts/

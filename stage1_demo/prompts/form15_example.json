@@ -1,0 +1,15 @@
+{
+  "EX_ACT_NUMBER": "83-10001",
+  "EX_CONTRACT": "98-2602-10001",
+  "EX_DATE": "01.08.2026",
+  "EX_CITY": "Москва",
+  "EX_CLIENT": "ИП Васильев Олег Игнатьевич",
+  "EX_OBJECT_NUMBER": "100-1000",
+  "EX_ADDRESS": "г. Москва, ул. Ленина, д. 15",
+  "EX_CUSTOMER_PERSON": "Иванов И.И.",
+  "EX_EXECUTOR_ORG": "ООО «Пример»",
+  "EX_EXECUTOR_PERSON": "Петров П.П.",
+  "EX_EXECUTOR": "Петров П.П.",
+  "EX_PASSPORT_SERIES": "0000",
+  "EX_PASSPORT_NUMBER": "000000"
+}

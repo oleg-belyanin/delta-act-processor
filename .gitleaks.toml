@@ -1,0 +1,7 @@
+# Исключения для gitleaks: только заведомые заглушки из документации.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Плейсхолдеры в примерах запросов"
+regexes = ['''YOUR_API_KEY''']

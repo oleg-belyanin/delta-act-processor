@@ -1,0 +1,27 @@
+# Переносы строк: shell-скрипты всегда LF (иначе падают на Linux)
+*.sh        text eol=lf
+*.bash      text eol=lf
+entrypoint.sh text eol=lf
+
+# Python/JS/конфиги — LF
+*.py        text eol=lf
+*.js        text eol=lf
+*.jsx       text eol=lf
+*.json      text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.sql       text eol=lf
+*.html      text eol=lf
+*.css       text eol=lf
+*.md        text eol=lf
+
+# Бинарники — без преобразований
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.ico       binary
+*.rar       binary
+*.pptx      binary
+*.pdf       binary
+*.docx      binary
+*.ttf       binary

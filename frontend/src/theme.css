@@ -1,0 +1,119 @@
+/* Тема DELTA — фирменные цвета с delta.ru:
+   голубой #00adee, тёмно-синий текст #001e46, фон #eff2f7, карточки #fdfefe, шрифт Manrope */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap');
+
+[data-theme="delta"] body {
+  background-color: #eff2f7 !important;
+  color: #001e46 !important;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* карточки, панели, сайдбар */
+[data-theme="delta"] .bg-gray-900 { background-color: #fdfefe !important; }
+[data-theme="delta"] .bg-gray-800 { background-color: #eff2f6 !important; }
+[data-theme="delta"] .bg-gray-950 { background-color: #eff2f7 !important; }
+[data-theme="delta"] .bg-gray-800\/40 { background-color: rgba(239, 242, 246, .6) !important; }
+[data-theme="delta"] .bg-gray-800\/50 { background-color: rgba(239, 242, 246, .7) !important; }
+[data-theme="delta"] .bg-gray-800\/60 { background-color: rgba(239, 242, 246, .8) !important; }
+[data-theme="delta"] .bg-black { background-color: #e5eaf2 !important; }
+[data-theme="delta"] .bg-black\/60 { background-color: rgba(0, 30, 70, .06) !important; }
+
+/* границы */
+[data-theme="delta"] .border-gray-800 { border-color: #dfe4ed !important; }
+[data-theme="delta"] .border-gray-700 { border-color: #dfe4ed !important; }
+[data-theme="delta"] .border-gray-800\/50 { border-color: #e7ebf1 !important; }
+
+/* текст */
+[data-theme="delta"] .text-gray-100,
+[data-theme="delta"] .text-gray-200 { color: #001e46 !important; }
+[data-theme="delta"] .text-gray-300 { color: #3c4658 !important; }
+[data-theme="delta"] .text-gray-400 { color: #596476 !important; }
+[data-theme="delta"] .text-gray-500 { color: #758195 !important; }
+
+/* акцент sky → фирменный голубой DELTA */
+[data-theme="delta"] .text-sky-400,
+[data-theme="delta"] .text-sky-300 { color: #008abe !important; }
+[data-theme="delta"] .bg-sky-900\/40 { background-color: #cceffc !important; }
+
+/* кнопки sky: белый текст на фирменном голубом */
+[data-theme="delta"] .bg-sky-700,
+[data-theme="delta"] .bg-sky-600 { background-color: #00adee !important; color: #fdfefe !important; }
+[data-theme="delta"] .bg-sky-700 *,
+[data-theme="delta"] .bg-sky-600 * { color: #fdfefe !important; }
+[data-theme="delta"] .bg-sky-700:disabled,
+[data-theme="delta"] .bg-sky-600:disabled { background-color: #99def8 !important; color: #fdfefe !important; }
+[data-theme="delta"] .hover\:bg-sky-600:hover,
+[data-theme="delta"] .hover\:bg-sky-500:hover { background-color: #008abe !important; }
+[data-theme="delta"] .focus\:border-sky-500:focus { border-color: #00adee !important; }
+[data-theme="delta"] .hover\:border-sky-500:hover { border-color: #00adee !important; }
+[data-theme="delta"] .accent-sky-500 { accent-color: #00adee !important; }
+
+/* навигация: активный пункт */
+[data-theme="delta"] .bg-sky-900\/40.text-sky-300 { background-color: #cceffc !important; color: #00688f !important; }
+
+/* hover по тёмным поверхностям → светлый */
+[data-theme="delta"] .hover\:bg-gray-800:hover { background-color: #e5eaf2 !important; }
+[data-theme="delta"] .hover\:bg-gray-700:hover { background-color: #dfe4ed !important; }
+[data-theme="delta"] .hover\:bg-gray-800\/50:hover { background-color: #eff2f6 !important; }
+[data-theme="delta"] .hover\:text-gray-200:hover { color: #001e46 !important; }
+
+/* кнопки действий: белый текст на цветном фоне */
+[data-theme="delta"] .bg-green-700,
+[data-theme="delta"] .bg-purple-700,
+[data-theme="delta"] .bg-yellow-700,
+[data-theme="delta"] .bg-red-700 { color: #fdfefe !important; }
+[data-theme="delta"] .bg-green-700 *,
+[data-theme="delta"] .bg-purple-700 *,
+[data-theme="delta"] .bg-yellow-700 *,
+[data-theme="delta"] .bg-red-700 * { color: #fdfefe !important; }
+
+[data-theme="delta"] .bg-green-700 { background-color: #16a34a !important; }
+[data-theme="delta"] .hover\:bg-green-600:hover { background-color: #15803d !important; }
+[data-theme="delta"] .bg-purple-700 { background-color: #00688f !important; }
+[data-theme="delta"] .hover\:bg-purple-600:hover { background-color: #008abe !important; }
+[data-theme="delta"] .bg-yellow-700 { background-color: #d97706 !important; }
+[data-theme="delta"] .hover\:bg-yellow-600:hover { background-color: #b45309 !important; }
+[data-theme="delta"] .bg-red-700 { background-color: #e11d48 !important; }
+[data-theme="delta"] .hover\:bg-red-600:hover { background-color: #be123c !important; }
+
+/* вторичные кнопки (серые) → светлые с тёмным текстом */
+[data-theme="delta"] button.bg-gray-800,
+[data-theme="delta"] button.bg-gray-900 { background-color: #eff2f6 !important; color: #3c4658 !important; border-color: #dfe4ed !important; }
+[data-theme="delta"] button.bg-gray-800:hover,
+[data-theme="delta"] button.bg-gray-900:hover { background-color: #e5eaf2 !important; color: #001e46 !important; }
+[data-theme="delta"] button:disabled { color: #758195 !important; }
+
+/* бейджи статусов: мягкие светлые варианты */
+[data-theme="delta"] .bg-green-900\/40 { background-color: #dcfce7 !important; }
+[data-theme="delta"] .bg-green-900\/40.text-green-400,
+[data-theme="delta"] .bg-green-900\/40 .text-green-400 { color: #15803d !important; }
+[data-theme="delta"] .text-green-400 { color: #15803d !important; }
+[data-theme="delta"] .bg-yellow-900\/40 { background-color: #fef3c7 !important; }
+[data-theme="delta"] .text-yellow-400 { color: #b45309 !important; }
+[data-theme="delta"] .bg-red-900\/40 { background-color: #ffe4e6 !important; }
+[data-theme="delta"] .text-red-400 { color: #be123c !important; }
+[data-theme="delta"] .bg-orange-900\/40 { background-color: #ffedd5 !important; }
+[data-theme="delta"] .text-orange-400 { color: #c2410c !important; }
+[data-theme="delta"] .bg-purple-900\/40 { background-color: #e0e7ff !important; }
+[data-theme="delta"] .text-purple-300 { color: #00688f !important; }
+[data-theme="delta"] .bg-red-950\/40 { background-color: #fff1f2 !important; }
+[data-theme="delta"] .border-red-900\/60 { border-color: #fecdd3 !important; }
+[data-theme="delta"] .text-red-300,
+[data-theme="delta"] .text-red-200 { color: #be123c !important; }
+[data-theme="delta"] .bg-yellow-950\/30 { background-color: #fffbeb !important; }
+[data-theme="delta"] .border-yellow-900\/60 { border-color: #fde68a !important; }
+[data-theme="delta"] .text-yellow-200 { color: #92400e !important; }
+
+/* код и моноширинные вставки */
+[data-theme="delta"] code { background-color: #e5eaf2 !important; color: #00688f !important; }
+
+/* скроллбар */
+[data-theme="delta"] ::-webkit-scrollbar-track { background: #eff2f7; }
+[data-theme="delta"] ::-webkit-scrollbar-thumb { background: #aebcd2; }
+
+/* выделение текста */
+[data-theme="delta"] ::selection { background: #99def8; color: #001e46; }
+
+/* компактная плотность таблиц */
+[data-density="compact"] td,
+[data-density="compact"] th { padding-top: 4px !important; padding-bottom: 4px !important; }
