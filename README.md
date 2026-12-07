@@ -16,7 +16,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db api ngin
 
 > Эталонные данные для будущей сверки приходят от Стройбата в том же запросе.
 
-Запуск на Mac (Apple Silicon, без GPU, с обученной моделью через MLX): [docs/mac_setup.md](docs/mac_setup.md).
+Разработка и проверка без своего GPU — через платформенный LLM-шлюз (dev-ключ), см. [docs/architecture.md](docs/architecture.md) §6.3.
 
 ## Обучение модели (этап 1)
 
@@ -49,7 +49,7 @@ act_processor_docs/
 │   │   └── utils/           # Auth, helpers
 │   ├── db/init.sql          # Схема БД
 │   ├── nginx/nginx.conf     # Reverse proxy
-│   └── vllm/                # Qwen3-VL-8B
+│   └── vllm/                # сервер VLM-модели (текущий стенд: Qwen3-VL-8B; целевой: платформа, Qwen3.8-27B)
 ├── frontend/                # React + Tailwind SPA
 │   └── src/
 │       ├── api/client.js    # API-клиент
@@ -74,6 +74,6 @@ act_processor_docs/
 |--------|------|----------|
 | Nginx | 443 (HTTPS), 80 → перенаправление | Reverse proxy (точка входа снаружи) |
 | FastAPI | 8000 (внутр.) | API обработки актов |
-| vLLM | 8001 (внутр.) | Qwen3-VL-8B-Instruct |
+| vLLM | 8001 (внутр.) | VLM-модель (Qwen3-VL-8B до миграции / Qwen3.8-27B на платформе) |
 | PostgreSQL | 55432 (внутр.) | База данных |
 | React | 3000 (внутр.) | Веб-интерфейс |

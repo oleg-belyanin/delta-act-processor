@@ -33,7 +33,7 @@
 Полезные документы:
 
 - `docs/technical_manual.md` — техническая инструкция.
-- `docs/model_switching.md` — переключение моделей и LoRA.
+- `docs/archive/model_switching.md` — переключение моделей и LoRA (текущий стенд Qwen3-VL; для платформенного стека см. [architecture.md](architecture.md) §6.4).
 - `docs/gpu_server_check.md` — проверка на GPU-сервере.
 - `docs/disaster_recovery.md` — восстановление после сбоя.
 

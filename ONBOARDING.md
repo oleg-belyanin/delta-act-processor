@@ -8,15 +8,16 @@
 
 Текущая базовая форма — Форма-15: лицевая сторона «Заказ-наряд» и оборот «Акт приемки-сдачи». Прежние модели обучались на Форме-13; ее код, промпты, данные и результаты сохранены. Эти формы нельзя считать взаимозаменяемыми. Схемы: [stage1_demo/FORM_SCHEMAS.md](stage1_demo/FORM_SCHEMAS.md).
 
-**Решение владельца:** дальнейшее обучение будет на другой модели; ее название пока не задано. Прежняя Qwen3-VL — историческая база, а не обязательный выбор. Ссылки на скачивание прежних моделей владелец передаст получателю отдельно. Подробнее: [.serena/memories/model_history.md](.serena/memories/model_history.md).
+**Решение о модели (07.12.2026):** переход на Qwen3.8-27B (нативная VLM, FP8) с LoRA-адаптером `qwen3.8-ocr` на общей LLM-платформе; Qwen3-VL выводится из эксплуатации. Подтверждённый стек миграции (версии vLLM, обучение, регламент замены адаптера) — [docs/architecture.md](docs/architecture.md) §6.4. Прежние ссылки на скачивание моделей передаются владельцем отдельно. Подробнее: [.serena/memories/model_history.md](.serena/memories/model_history.md).
 
 ## 2. Прочитать за 10–15 минут
 
 1. Этот файл — назначение, компоненты и карта данных.
-2. [FORM_SCHEMAS.md](stage1_demo/FORM_SCHEMAS.md) и [LABELING_GUIDE.md](stage1_demo/LABELING_GUIDE.md) — поля форм и правила разметки.
-3. [router_stroybat.py](docker/api/router_stroybat.py) — основной запрос; [ocr_service.py](docker/api/services/ocr_service.py) — обращение к модели.
-4. [config.yaml](config/config.yaml), [.env.example](.env.example), [docker-compose.yml](docker-compose.yml) — настройки и связи сервисов.
-5. Для выбранной задачи — соответствующая строка таблицы ниже. Не нужно читать все отчеты и веса моделей.
+2. [docs/architecture.md](docs/architecture.md) — текущая и целевая архитектура, версии зависимостей, сайзинг.
+3. [FORM_SCHEMAS.md](stage1_demo/FORM_SCHEMAS.md) и [LABELING_GUIDE.md](stage1_demo/LABELING_GUIDE.md) — поля форм и правила разметки.
+4. [router_stroybat.py](docker/api/router_stroybat.py) — основной запрос; [ocr_service.py](docker/api/services/ocr_service.py) — обращение к модели.
+5. [config.yaml](config/config.yaml), [.env.example](.env.example), [docker-compose.yml](docker-compose.yml) — настройки и связи сервисов.
+6. Для выбранной задачи — соответствующая строка таблицы ниже. Не нужно читать все отчеты и веса моделей.
 
 ## 3. Из чего состоит
 
@@ -80,14 +81,14 @@
 
 | Задача | Начальные файлы |
 |---|---|
-| Заменить модель | `services/ocr_service.py` внутри `docker/api/`, `config/`, `docker/vllm/entrypoint.sh`, `docs/model_switching.md` |
+| Заменить модель | `services/ocr_service.py` внутри `docker/api/`, `config/`, `docker/vllm/entrypoint.sh`, [docs/architecture.md](docs/architecture.md) §6.4 (подтверждённый стек); инструкция для текущего стенда — [docs/archive/model_switching.md](docs/archive/model_switching.md) |
 | Адаптировать обучение | `scripts/finetune_stage1_form15.sh`, `docker/api/services/training_service.py`, `dataset_service.py`, `scripts/stage1_build_dataset.py` |
 | Изменить схему/промпт | `stage1_demo/FORM_SCHEMAS.md`, `stage1_demo/prompts/`, `docker/api/services/form_schema.py`, `models.py`, `validation_service.py` |
 | Проверить качество распознавания | `scripts/stage1_run_ocr.py`, `stage1_evaluate.py`, `stage1_compare.py`, `stage1_report_xlsx.py` в `scripts/` |
 | Исследовать сверку с заявкой | `docs/hint_verification.md`, `docker/api/services/verification_service.py`, `scripts/stage1_verify_scenarios.py` |
 | Исправить экран | `frontend/src/pages/` и соответствующий `docker/api/router_*.py` |
 | Понять внешний контракт | `docs/stroybat_api_contract.md`, `docker/api/router_stroybat.py`, `models.py` |
-| Развернуть окружение | `INSTALLATION.md`, `docs/mac_setup.md`, `HTTPS_SETUP.md`, соответствующий Compose override |
+| Развернуть окружение | `INSTALLATION.md`, [docs/architecture.md](docs/architecture.md) §6.3–7, `HTTPS_SETUP.md`, соответствующий Compose override |
 
 Пути к модели, формат диалога/изображений, шаблон обучения и параметры LoRA могут зависеть от прежнего Qwen3-VL. Смена имени модели сама по себе не подтверждает совместимость. Контрольные данные и результаты прежних прогонов нужны для сравнения; качество новой модели измеряется отдельно.
 
@@ -97,15 +98,15 @@
 
 Архив передачи содержит исходники и тестовые данные, но не установленные библиотеки, виртуальные окружения, кэши или сборку frontend. Память `.serena/memories/` сохраняется; `.serena/claude_tmp/` и `.serena/cache/` не передаются. Также исключены `.env`, `.git` и прежние веса из `models/`; ссылки на веса владелец дает отдельно. Исходная рабочая папка при упаковке не очищается.
 
-- Docker: зависимости устанавливаются при сборке по `docker/api/Dockerfile` и `frontend/Dockerfile`. Нужны Docker Compose, сеть и достаточно места; выбор GPU/CPU и новой модели делается отдельно. Образ API содержит прежний стек обучения Qwen3-VL/LLaMA-Factory, который нужно проверить на совместимость с новой моделью.
+- Docker: зависимости устанавливаются при сборке по `docker/api/Dockerfile` и `frontend/Dockerfile`. Нужны Docker Compose, сеть и достаточно места. Образ API содержит прежний стек обучения Qwen3-VL/LLaMA-Factory — для Qwen3.8 требуется миграция пинов (transformers ≥ 5.8.0, свежий LLaMA-Factory), подтверждённый стек — [docs/architecture.md](docs/architecture.md) §6.2/§6.4.
 - Локальный frontend: в `frontend/` выполнить `npm ci`, затем `npm run build` или `npm run dev`. Версия Node в Dockerfile — 22.
 - Локальный backend: создать отдельное окружение, например `python3.12 -m venv .venv`, затем `.venv/bin/python -m pip install -r docker/api/requirements.txt`. Для тестов использовать `.venv/bin/python -m pytest docker/api/tests/`. Этот requirements-файл описывает API, а не весь стек GPU-обучения; дополнительные зависимости обучения заданы в Dockerfile.
-- Старое локальное MLX-окружение не переносится. Если нужен именно этот исторический режим, смотреть `docs/mac_setup.md`; для нового обучения окружение готовится под выбранную модель.
+- Локальные dev-режимы на малой модели (Ollama/MLX 8-бит) выведены: инференс — через платформенный шлюз (dev-ключ), см. [docs/architecture.md](docs/architecture.md) §6.3. Историческая инструкция — [docs/archive/mac_setup.md](docs/archive/mac_setup.md).
 
 Перед запуском создать собственный `.env` по `.env.example`; `python3 scripts/generate_secrets.py` печатает новые значения, которые нужно перенести в `.env`. Выбрать и настроить модель/сервер. Для запуска прежней конфигурации потребуются соответствующие веса.
 
 - GPU: базовый `docker-compose.yml` с профилем `gpu`; production-ограничения — `docker-compose.prod.yml`.
-- Dev через Ollama: `docker-compose.dev.yml`; локальный Mac/MLX: `docker-compose.mac.yml`, `config/config.mac.yaml`, `docs/mac_setup.md`.
+- Приложение без GPU + платформенный шлюз (dev-ключ): `docker-compose.dev.yml` (блок с Ollama не используется); см. [docs/architecture.md](docs/architecture.md) §6.3.
 - По текущему Compose внешний nginx: HTTPS 443, HTTP 80; порты переопределяются окружением. Сервис vLLM внутри сети: `vllm:8000`, на хосте по умолчанию `127.0.0.1:8001`. Старые упоминания `8088` не использовать как актуальный дефолт.
 - Часть настроек читается из YAML и может перекрывать env. Для конкретного параметра смотреть `settings_service.py` и место использования, а не предполагать единый порядок приоритетов.
 
@@ -129,6 +130,6 @@ npm run build
 - Решения о новой модели и передаче: этот файл и `model_history.md`.
 - Реальное поведение: код, конфигурации, схемы и тесты. Старые `STATUS.md`, `STAGES*.md`, `START_HERE.md`, `HANDOFF.md` и заметки памяти содержат исторические планы и могут отставать; устаревшие документы перенесены в `docs/archive/`.
 - В старых материалах встречаются Форма-13 как текущая, отсутствующий `finetune_stage1_form13.sh`, учетные данные старого стенда и обещание готовых весов/секретов в пакете. Не переносить эти предположения в новое окружение.
-- Для ограничений и планов: `docs/known_issues.md`, `HANDOFF.md`; утверждения о неисправностях проверять по текущему коду. Карта всех документов — `docs/INDEX.md`.
+- Для ограничений и планов: `docs/known_issues.md` (включая «Исправить перед деплоем»), `docs/architecture.md` §5; утверждения о неисправностях проверять по текущему коду. Карта всех документов — `docs/INDEX.md`.
 
 Первый результат нового агента: определить нужную форму и задачу, найти соответствующие входные данные и код, зафиксировать конфигурацию новой модели после выбора и только затем менять реализацию. Первичное знакомство не требует изменения контрольных данных, восстановления БД или запуска обучения.

@@ -8,7 +8,6 @@
 | --- | --- |
 | [../README.md](../README.md) | Первое знакомство, быстрый старт, структура папок |
 | [../ONBOARDING.md](../ONBOARDING.md) | Главная навигация: назначение, карта кода, потоки данных, куда идти с задачей |
-| [../HANDOFF.md](../HANDOFF.md) | Пакет поставки + список «исправить перед деплоем» и планы доработки |
 | [../INSTALLATION.md](../INSTALLATION.md), [../HTTPS_SETUP.md](../HTTPS_SETUP.md) | Установка и HTTPS |
 
 ## Бизнес-документы (docs/)
@@ -29,20 +28,19 @@
 | [pre_audit_checklist.md](pre_audit_checklist.md) | IT: что проверить перед аудитом и деплоем |
 | [disaster_recovery.md](disaster_recovery.md) | IT: восстановление после сбоя |
 | [gpu_server_check.md](gpu_server_check.md) | IT: проверка на GPU-сервере |
-| [model_switching.md](model_switching.md) | Админ: переключение моделей, LoRA, откат |
-| [mac_setup.md](mac_setup.md) | Запуск на Mac (Apple Silicon, MLX) |
+| [model_switching.md](archive/model_switching.md) | ⚠️ В архиве: действует только для текущего стенда Qwen3-VL |
+| ~~mac_setup.md~~ | ⚠️ В архиве: dev-режим на малой модели выведен, см. [architecture.md](architecture.md) §6.3 |
 | [known_issues.md](known_issues.md) | Все: известные ограничения и риски |
 | [hint_verification.md](hint_verification.md) | Разработка: сверка акта с данными заявки (подсказки), результаты исследования |
 | [stroybat_api_contract.md](stroybat_api_contract.md) | Разработчики Стройбата: API отправки фото/данных и разбор ответа |
 | `stroybat_api_methods_review.docx` | Разбор методов API Стройбата (05.10) |
 
-## Архитектура LLM-платформы (docs/)
-
-Отдельный контур (общая LLM для OpenCode, DeltaChat, n8n, AI-протокол, OCR):
+## Архитектура
 
 | Документ | Назначение |
 | --- | --- |
-| `LLM_platform_infrastructure_v1.11.docx` | ⭐ Текущая версия: размещение компонентов, ресурсы, расчёт VRAM и нагрузки |
+| [architecture.md](architecture.md) | ⭐ Текущая и целевая архитектура приложения (mermaid), пробелы и меры, версии зависимостей, сайзинг железа |
+| `LLM_platform_infrastructure_v1.11.docx` | Архитектура общей LLM-платформы: размещение компонентов, ресурсы, расчёт VRAM и нагрузки |
 | `LLM_platform_infrastructure_scheme_v2.drawio` / `.svg` | Текущая схема размещения и разрешённых соединений |
 | [archive/platform/](archive/platform) | Версии 1.0–1.10 и старая схема (v1) — только для истории |
 
@@ -70,4 +68,4 @@
 
 ## Архив (docs/archive/)
 
-Устаревшие документы, сохранённые для истории (см. [archive/README.md](archive/README.md)): старые планы этапов, STATUS/STAGES/TRAINING_STEPS, версии 1.0–1.10 платформенной архитектуры.
+Устаревшие документы, сохранённые для истории (см. [archive/README.md](archive/README.md)): старые планы этапов, STATUS/STAGES/TRAINING_STEPS, HANDOFF, инструкции по старой модели (mac_setup, model_switching), версии 1.0–1.10 платформенной архитектуры.
