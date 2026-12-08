@@ -23,6 +23,7 @@ app.add_middleware(
 from services import audit_service
 
 from router_stroybat import router as stroybat_router
+from router_stroybat_v2 import router as stroybat_v2_router
 from router_auth import router as auth_router
 from router_acts import router as acts_router
 from router_analytics import router as analytics_router
@@ -33,6 +34,7 @@ from router_users import router as users_router
 from router_audit import router as audit_router
 
 app.include_router(stroybat_router)
+app.include_router(stroybat_v2_router)
 app.include_router(auth_router)
 app.include_router(acts_router)
 app.include_router(analytics_router)
@@ -119,6 +121,30 @@ async def start_training_scheduler():
     task = asyncio.create_task(_loop())
     task.add_done_callback(lambda t: logger.error("Training scheduler died: %s", t.exception()))
     logger.info("Training scheduler started")
+
+
+_v2_stop = asyncio.Event()
+_v2_worker: asyncio.Task | None = None
+
+
+@app.on_event("startup")
+async def start_v2_worker():
+    global _v2_worker
+    from services import act_v2_service
+
+    _v2_stop.clear()
+    _v2_worker = asyncio.create_task(act_v2_service.run_worker(_v2_stop))
+    _v2_worker.add_done_callback(
+        lambda task: logger.error("V2 worker died: %s", task.exception()) if not task.cancelled() else None
+    )
+    logger.info("V2 worker started")
+
+
+@app.on_event("shutdown")
+async def stop_v2_worker():
+    if _v2_worker is not None:
+        _v2_stop.set()
+        await _v2_worker
 
 
 @app.on_event("startup")

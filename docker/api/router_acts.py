@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from database import get_acts, get_act_by_id, get_pool
+from database import complete_v2_review, get_acts, get_act_by_id, get_pool, get_v2_pages
 from utils.auth import require_role
 
 router = APIRouter()
@@ -62,9 +62,17 @@ async def get_act(act_id: int):
         raise HTTPException(status_code=404, detail="Акт не найден")
 
     prev_id, next_id = await _neighbors(act_id)
+    pages = await get_v2_pages(row["request_id"])
 
     return {
         "id": row["id"],
+        "pages": [{
+            "number": page["page_number"],
+            "side": page["side"],
+            "sha256": page["sha256"],
+            "status": page["status"],
+            "image_url": _image_url(page["image_path"]),
+        } for page in pages],
         "request_id": row["request_id"],
         "image_path": _image_url(row.get("image_path", "")),
         "act_type": row.get("act_type"),
@@ -143,6 +151,8 @@ async def correct_act(act_id: int, body: CorrectRequest):
                 existing["image_path"],
                 json.dumps(body.corrections, ensure_ascii=False),
             )
+
+        await complete_v2_review(conn, act_id, new_status, body.corrections)
 
     msg = "Акт исправлен и принят" if body.action == "approve" else "Акт отклонён"
     return {"status": row["status"], "message": msg}

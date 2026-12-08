@@ -433,6 +433,10 @@ GET  /process-act/{request_id} → pending | processing | done(result) | failed
 (опционально) вебхук на endpoint Стройбата при завершении, с подписью
 ```
 
+Реализация 08.12.2026 доступна как отдельный `/v2/process-act`: многостраничные акты, очередь
+в PostgreSQL, опрос и webhook. Прежний `/process-act` сохранён. Фактический контракт и настройки —
+[stroybat_api_contract_v2.md](stroybat_api_contract_v2.md).
+
 Компоненты (поверх существующего кода, без переписывания):
 
 1. **Очередь задач**: таблица задач в PostgreSQL + воркер (забор `QUEUED` записей).

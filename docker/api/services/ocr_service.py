@@ -162,7 +162,7 @@ def _endpoint_config() -> tuple[str, str]:
     return url, model
 
 
-def _get_prompt(act_type: str | None = None) -> str:
+def _get_prompt(act_type: str | None = None, side: str = "front") -> str:
     """
     Промпт под тип акта. Подготовка к нескольким формам:
     /app/prompts/{act_type}_prompt.txt (например service_delta_prompt.txt),
@@ -170,6 +170,11 @@ def _get_prompt(act_type: str | None = None) -> str:
     иначе встроенный fallback с предупреждением в логе.
     Сейчас (этап 1) тип один — используется общий промпт.
     """
+    if side == "back":
+        path = PROMPT_DIR / form_schema.BACK_PROMPT_NAME
+        if not path.exists():
+            raise RuntimeError(f"Файл промпта оборота не найден: {path}")
+        return render_prompt(path.read_text(encoding="utf-8").strip(), path.parent)
     if act_type:
         typed = PROMPT_DIR / f"{act_type}_prompt.txt"
         if typed.exists():
@@ -412,8 +417,14 @@ async def recognize_with_reference(image_path: str, act_type: str | None, refere
     return await _recognize(image_path, act_type, reference)
 
 
-async def _recognize(image_path: str, act_type: str | None, reference: dict | None) -> tuple[dict, float, Optional[dict]]:
-    prompt = _get_prompt(act_type)
+async def recognize_page(image_path: str, act_type: str | None, reference: dict | None,
+                         side: str) -> tuple[dict, float, Optional[dict]]:
+    return await _recognize(image_path, act_type, reference, side)
+
+
+async def _recognize(image_path: str, act_type: str | None, reference: dict | None,
+                     side: str = "front") -> tuple[dict, float, Optional[dict]]:
+    prompt = _get_prompt(act_type) if side == "front" else _get_prompt(act_type, side)
     hinted = None
     url, model = _endpoint_config()
     provider = OCR_PROVIDER
@@ -427,8 +438,9 @@ async def _recognize(image_path: str, act_type: str | None, reference: dict | No
         img_b64 = await asyncio.to_thread(_encode_image, work_path)
 
         mode = _blind_mode()
-        run_full = mode in ("full+zones", "full")
-        region_ran = mode == "zones" or (mode == "full+zones" and _region_passes_enabled())
+        regions = {} if side == "back" else REGIONS
+        run_full = side == "back" or mode in ("full+zones", "full")
+        region_ran = bool(regions) and (mode == "zones" or (mode == "full+zones" and _region_passes_enabled()))
 
         async def read_zone(name: str, config: dict) -> dict:
             box = ZONES_ONLY_BOXES.get(name, config["box"]) if mode == "zones" else config["box"]
@@ -441,10 +453,11 @@ async def _recognize(image_path: str, act_type: str | None, reference: dict | No
         if run_full:
             calls["full"] = _recognize_once(prompt, img_b64, work_path, url, model, provider, _openai_max_tokens())
         if region_ran:
-            for name, config in REGIONS.items():
+            for name, config in regions.items():
                 calls[f"zone:{name}"] = read_zone(name, config)
         if reference:
-            calls["hinted"] = _recognize_once(_verify_prompt(reference), img_b64, work_path, url, model, provider,
+            verify_prompt = _verify_prompt(reference) if side == "front" else _verify_prompt(reference, side)
+            calls["hinted"] = _recognize_once(verify_prompt, img_b64, work_path, url, model, provider,
                                               _openai_max_tokens())
         outcome = dict(zip(calls, await asyncio.gather(*calls.values(), return_exceptions=True)))
 
@@ -456,7 +469,7 @@ async def _recognize(image_path: str, act_type: str | None, reference: dict | No
             full = dict(FORM_DEFAULTS)
         if region_ran:
             merged = 0
-            for name, config in REGIONS.items():
+            for name, config in regions.items():
                 partial = outcome[f"zone:{name}"]
                 if isinstance(partial, BaseException):
                     logger.warning("Region OCR %s failed: %s", name, partial)
@@ -481,14 +494,44 @@ async def _recognize(image_path: str, act_type: str | None, reference: dict | No
     full["image_quality_issues"] = quality_issues
     full["field_issues"] = _normalize_issues(full.get("field_issues") or [])
     cross_check = full.pop("_cross_check", None) if region_ran and run_full else None  # без полного прохода сравнивать не с чем
-    result = postprocess(_postprocess(_normalize_keys(full)), act_type)
-    confidence, details = estimate_confidence(result, cross_check)
+    if side == "back":
+        result = _postprocess_back(full)
+        checked = ("act_date", "order_number", "customer_signature_present")
+        confidence = 0.99 * sum(result.get(field) is not None for field in checked) / len(checked)
+        details = "оборот: полнота ключевых полей"
+    else:
+        result = postprocess(_postprocess(_normalize_keys(full)), act_type)
+        confidence, details = estimate_confidence(result, cross_check)
     logger.info("Уверенность %s: %.2f %s", image_path, confidence, details)
     return result, confidence, hinted
 
 
-def _verify_prompt(reference: dict) -> str:
+def _postprocess_back(data: dict) -> dict:
+    result = {"schema_version": form_schema.BACK_SCHEMA_VERSION, **form_schema.BACK_FORM_DEFAULTS}
+    issues = list(data.get("field_issues") or [])
+    for field in form_schema.BACK_TARGET_FIELDS:
+        value = data.get(field)
+        if field in form_schema.BACK_BOOL_FIELDS and value is not None:
+            value = _as_bool(value)
+        if field in form_schema.BACK_DATE_FIELDS and value not in (None, ""):
+            raw = value
+            value = _normalize_date(value)
+            if value is None:
+                issues.append({"field": field, "reason": "unreadable", "observed_fragment": str(raw),
+                               "message": "Дата не распознана как ДД.ММ.ГГГГ"})
+        result[field] = value
+    result["field_issues"] = _normalize_issues(issues)
+    result["image_quality_issues"] = data.get("image_quality_issues") or []
+    return result
+
+
+def _verify_prompt(reference: dict, side: str = "front") -> str:
     """Промпт v2: справочник заявки подставляется вместо {{EXPECTED}}, модель только читает бланк."""
+    if side == "back":
+        prompt = _get_prompt("service_order", "back")
+        return prompt + "\n\nЭталонные данные заявки для сверки, а не для копирования:\n" + json.dumps(
+            reference, ensure_ascii=False, indent=2
+        )
     path = Path(OCR_VERIFY_PROMPT_FILE) if OCR_VERIFY_PROMPT_FILE else PROMPT_DIR / DEFAULT_VERIFY_PROMPT_NAME
     return path.read_text(encoding="utf-8").replace("{{EXPECTED}}", json.dumps(reference, ensure_ascii=False, indent=2))
 

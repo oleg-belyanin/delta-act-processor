@@ -136,6 +136,10 @@ https://SERVER_IP
 
 ## API обработки акта
 
+Доступны две версии: прежний синхронный `POST /process-act` для одной лицевой стороны и `/v2/process-act`
+для многостраничных актов, очереди, опроса результата и webhook. Полный контракт и переменные окружения v2 —
+[stroybat_api_contract_v2.md](stroybat_api_contract_v2.md). Ниже описан прежний endpoint.
+
 Endpoint:
 
 ```text

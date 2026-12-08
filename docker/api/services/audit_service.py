@@ -11,7 +11,7 @@ from typing import Any
 logger = logging.getLogger("audit")
 
 # GET-запросы к этим префиксам возвращают персональные данные и поэтому попадают в журнал
-_PII_PREFIXES = ("/acts", "/analytics", "/labels", "/finetuning/dataset", "/users", "/audit")
+_PII_PREFIXES = ("/acts", "/analytics", "/labels", "/finetuning/dataset", "/users", "/audit", "/v2/process-act")
 _SKIP_PATHS = {"/health"}
 _QUERY_LIMIT = 200
 
@@ -30,7 +30,7 @@ def build_entry(method: str, path: str, route_path: str | None, path_params: dic
                 status_code: int, user: dict | None, ip: str | None, extra_username: str | None = None) -> dict:
     username = (user or {}).get("username") or extra_username
     role = (user or {}).get("role")
-    if path == "/process-act":
+    if path == "/process-act" or path.startswith("/v2/process-act"):
         username, role = username or "api-key", role or "api-key"
     object_id = ",".join(str(v) for v in (path_params or {}).values()) or None
     details: dict[str, Any] = {}

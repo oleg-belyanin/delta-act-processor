@@ -11,6 +11,7 @@ def test_should_audit_rules():
     assert audit_service.should_audit("PUT", "/settings/processing", 200)
     assert audit_service.should_audit("GET", "/acts/5", 200)
     assert audit_service.should_audit("GET", "/analytics/export", 200)
+    assert audit_service.should_audit("GET", "/v2/process-act/req-1", 200)
     assert audit_service.should_audit("GET", "/anything", 401)
     assert not audit_service.should_audit("GET", "/health", 200)
     assert not audit_service.should_audit("GET", "/settings", 200)
@@ -34,6 +35,9 @@ def test_failed_login_records_attempted_username_and_failure():
 def test_process_act_is_attributed_to_api_key():
     entry = audit_service.build_entry("POST", "/process-act", "/process-act", {}, {}, 200, None, None)
     assert entry["username"] == "api-key"
+    entry_v2 = audit_service.build_entry("GET", "/v2/process-act/req-1", "/v2/process-act/{request_id}",
+                                         {"request_id": "req-1"}, {}, 200, None, None)
+    assert entry_v2["username"] == "api-key" and entry_v2["object_id"] == "req-1"
 
 
 def test_middleware_records_login_without_password(monkeypatch, tmp_path):

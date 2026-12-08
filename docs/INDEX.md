@@ -32,7 +32,9 @@
 | ~~mac_setup.md~~ | ⚠️ В архиве: dev-режим на малой модели выведен, см. [architecture.md](architecture.md) §6.3 |
 | [known_issues.md](known_issues.md) | Все: известные ограничения и риски |
 | [hint_verification.md](hint_verification.md) | Разработка: сверка акта с данными заявки (подсказки), результаты исследования |
-| [stroybat_api_contract.md](stroybat_api_contract.md) | Разработчики Стройбата: API отправки фото/данных и разбор ответа |
+| [stroybat_api_contract.md](stroybat_api_contract.md) | Прежний синхронный API `/process-act`: одно фото лицевой стороны |
+| [stroybat_api_contract_v2.md](stroybat_api_contract_v2.md) | ⭐ API `/v2`: многостраничные акты, очередь, опрос, идемпотентность, ошибки и webhook |
+| [api_contract_changes.md](api_contract_changes.md) | Проектные решения и перечень изменений `/v2` относительно прежнего API |
 | `stroybat_api_methods_review.docx` | Разбор методов API Стройбата (05.10) |
 
 ## Архитектура
@@ -40,6 +42,7 @@
 | Документ | Назначение |
 | --- | --- |
 | [architecture.md](architecture.md) | ⭐ Текущая и целевая архитектура приложения (mermaid), пробелы и меры, версии зависимостей, сайзинг железа |
+| [architecture_changes_2026-12-07.md](architecture_changes_2026-12-07.md) | Изменения `2bfdc2e → 2cb3689`, последствия и новые предложения по архитектуре/API |
 | `LLM_platform_infrastructure_v1.11.docx` | Архитектура общей LLM-платформы: размещение компонентов, ресурсы, расчёт VRAM и нагрузки |
 | `LLM_platform_infrastructure_scheme_v2.drawio` / `.svg` | Текущая схема размещения и разрешённых соединений |
 | [archive/platform/](archive/platform) | Версии 1.0–1.10 и старая схема (v1) — только для истории |

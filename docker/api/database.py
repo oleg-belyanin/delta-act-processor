@@ -3,6 +3,8 @@ import logging
 import os
 import asyncio
 import time
+import uuid
+from datetime import datetime, timezone
 
 import asyncpg
 
@@ -46,6 +48,73 @@ MIGRATIONS = [
     (
         "0004_acts_anonymized_at",
         "ALTER TABLE acts ADD COLUMN IF NOT EXISTS anonymized_at TIMESTAMP",
+    ),
+    (
+        "0005_act_api_v2",
+        """
+        CREATE TABLE IF NOT EXISTS act_jobs (
+            request_id          VARCHAR(100) PRIMARY KEY,
+            act_id              INTEGER REFERENCES acts(id),
+            document_hash       CHAR(64) NOT NULL,
+            reference_hash      CHAR(64),
+            request_data        JSONB NOT NULL,
+            job_status          VARCHAR(20) NOT NULL,
+            verification_status VARCHAR(30),
+            result              JSONB,
+            verification        JSONB,
+            error               JSONB,
+            retry_count         INTEGER NOT NULL DEFAULT 0,
+            created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+            updated_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+            started_at          TIMESTAMP,
+            completed_at        TIMESTAMP,
+            expires_at          TIMESTAMP NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_act_jobs_queue ON act_jobs(job_status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_act_jobs_act ON act_jobs(act_id);
+
+        CREATE TABLE IF NOT EXISTS act_pages (
+            id                  BIGSERIAL PRIMARY KEY,
+            request_id          VARCHAR(100) NOT NULL REFERENCES act_jobs(request_id) ON DELETE CASCADE,
+            page_number         INTEGER NOT NULL,
+            side                VARCHAR(20) NOT NULL,
+            file_key            VARCHAR(100) NOT NULL,
+            sha256              CHAR(64) NOT NULL,
+            image_path          VARCHAR(500) NOT NULL,
+            status              VARCHAR(20) NOT NULL DEFAULT 'UPLOADED',
+            recognized_data     JSONB,
+            hinted_data         JSONB,
+            confidence          DOUBLE PRECISION,
+            created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+            UNIQUE(request_id, page_number),
+            UNIQUE(request_id, file_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_act_pages_request ON act_pages(request_id, page_number);
+
+        CREATE TABLE IF NOT EXISTS act_result_revisions (
+            id                  BIGSERIAL PRIMARY KEY,
+            request_id          VARCHAR(100) NOT NULL REFERENCES act_jobs(request_id) ON DELETE CASCADE,
+            reference_hash      CHAR(64),
+            result              JSONB NOT NULL,
+            created_at          TIMESTAMP NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_act_result_revisions_request ON act_result_revisions(request_id, id);
+
+        CREATE TABLE IF NOT EXISTS webhook_events (
+            id                  BIGSERIAL PRIMARY KEY,
+            event_id            VARCHAR(36) NOT NULL UNIQUE,
+            request_id          VARCHAR(100) NOT NULL,
+            event_type          VARCHAR(50) NOT NULL,
+            occurred_at         TIMESTAMP NOT NULL DEFAULT NOW(),
+            payload             JSONB NOT NULL,
+            status              VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+            attempts            INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at     TIMESTAMP NOT NULL DEFAULT NOW(),
+            delivered_at        TIMESTAMP,
+            last_error          TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_webhook_events_queue ON webhook_events(status, next_attempt_at);
+        """,
     ),
 ]
 
@@ -389,6 +458,27 @@ async def anonymize_acts_older_than(days: int) -> int:
                 """,
                 ids,
             )
+            request_ids = [r["request_id"] for r in await conn.fetch(
+                "SELECT request_id FROM act_jobs WHERE act_id = ANY($1::int[])", ids
+            )]
+            if request_ids:
+                await conn.execute("DELETE FROM act_result_revisions WHERE request_id = ANY($1::varchar[])", request_ids)
+                await conn.execute(
+                    """
+                    UPDATE act_pages
+                    SET recognized_data = NULL, hinted_data = NULL, image_path = ''
+                    WHERE request_id = ANY($1::varchar[])
+                    """,
+                    request_ids,
+                )
+                await conn.execute(
+                    """
+                    UPDATE act_jobs
+                    SET request_data = request_data - 'stroybat_data', result = NULL, verification = NULL
+                    WHERE request_id = ANY($1::varchar[])
+                    """,
+                    request_ids,
+                )
     return len(ids)
 
 
@@ -399,3 +489,346 @@ async def delete_audit_older_than(days: int) -> int:
     async with pool.acquire() as conn:
         result = await conn.execute("DELETE FROM audit_log WHERE ts < NOW() - make_interval(days => $1)", days)
     return int(result.split()[-1])
+
+
+# ── API v2: задания, страницы и доставка событий ─────────────────────
+
+
+def _decode_v2_job(row) -> dict | None:
+    if row is None:
+        return None
+    data = dict(row)
+    for key in ("request_data", "result", "verification", "error"):
+        data[key] = _decode_json(data.get(key))
+    return data
+
+
+def _decode_v2_page(row) -> dict:
+    data = dict(row)
+    for key in ("recognized_data", "hinted_data"):
+        data[key] = _decode_json(data.get(key))
+    return data
+
+
+async def create_v2_job(job: dict, pages: list[dict]) -> bool:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            row = await conn.fetchrow(
+                """
+                INSERT INTO act_jobs (request_id, document_hash, reference_hash, request_data, job_status, expires_at)
+                VALUES ($1, $2, $3, $4, 'QUEUED', NOW() + make_interval(hours => $5))
+                ON CONFLICT (request_id) DO NOTHING
+                RETURNING request_id
+                """,
+                job["request_id"], job["document_hash"], job.get("reference_hash"), _json(job["request_data"]),
+                job["result_ttl_hours"],
+            )
+            if row is None:
+                return False
+            for page in pages:
+                await conn.execute(
+                    """
+                    INSERT INTO act_pages (request_id, page_number, side, file_key, sha256, image_path)
+                    VALUES ($1, $2, $3, $4, $5, $6)
+                    """,
+                    job["request_id"], page["number"], page["side"], page["file_key"], page["sha256"],
+                    page["image_path"],
+                )
+    return True
+
+
+async def count_v2_queued() -> int:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        return int(await conn.fetchval("SELECT COUNT(*) FROM act_jobs WHERE job_status IN ('QUEUED', 'PROCESSING')"))
+
+
+async def get_v2_job(request_id: str) -> dict | None:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        return _decode_v2_job(await conn.fetchrow("SELECT * FROM act_jobs WHERE request_id = $1", request_id))
+
+
+async def get_v2_pages(request_id: str) -> list[dict]:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        rows = await conn.fetch("SELECT * FROM act_pages WHERE request_id = $1 ORDER BY page_number", request_id)
+    return [_decode_v2_page(row) for row in rows]
+
+
+async def claim_v2_job(request_id: str | None = None) -> dict | None:
+    pool = await get_pool()
+    if pool is None:
+        return None
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            if request_id is not None:
+                selected = await conn.fetchrow(
+                    "SELECT request_id FROM act_jobs WHERE request_id = $1 AND job_status = 'QUEUED' FOR UPDATE",
+                    request_id,
+                )
+            else:
+                selected = await conn.fetchrow(
+                    """
+                    SELECT request_id FROM act_jobs WHERE job_status = 'QUEUED'
+                    ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+                    """
+                )
+            if selected is None:
+                return None
+            row = await conn.fetchrow(
+                """
+                UPDATE act_jobs
+                SET job_status = 'PROCESSING', started_at = COALESCE(started_at, NOW()),
+                    updated_at = NOW(), error = NULL
+                WHERE request_id = $1
+                RETURNING *
+                """,
+                selected["request_id"],
+            )
+    return _decode_v2_job(row)
+
+
+async def save_v2_page_reading(request_id: str, page_number: int, recognized: dict, hinted: dict | None,
+                               confidence: float) -> None:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE act_pages
+            SET recognized_data = $3, hinted_data = $4, confidence = $5, status = 'PROCESSED'
+            WHERE request_id = $1 AND page_number = $2
+            """,
+            request_id, page_number, _json(recognized), _json(hinted), confidence,
+        )
+
+
+async def update_v2_reference(request_id: str, stroybat_data: dict | None, reference_hash: str | None) -> None:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE act_jobs
+            SET reference_hash = $2,
+                request_data = jsonb_set(request_data, '{stroybat_data}', $3, true),
+                updated_at = NOW()
+            WHERE request_id = $1
+            """,
+            request_id, reference_hash, _json(stroybat_data) or "null",
+        )
+
+
+async def requeue_v2_job(request_id: str) -> None:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE act_jobs
+            SET job_status = 'QUEUED', error = NULL, completed_at = NULL,
+                retry_count = retry_count + 1, updated_at = NOW()
+            WHERE request_id = $1 AND job_status = 'FAILED'
+            """,
+            request_id,
+        )
+
+
+async def _insert_webhook_event(conn, request_id: str, event_type: str, result: dict | None) -> None:
+    event_id = str(uuid.uuid4())
+    verification_status = (result or {}).get("verification_status")
+    payload = {
+        "event_id": event_id,
+        "event_type": event_type,
+        "request_id": request_id,
+        "status_url": f"/v2/process-act/{request_id}",
+        "job_status": "FAILED" if event_type == "job.failed" else "COMPLETED",
+        "verification_status": verification_status,
+    }
+    await conn.execute(
+        """
+        INSERT INTO webhook_events (event_id, request_id, event_type, payload)
+        VALUES ($1, $2, $3, $4)
+        """,
+        event_id, request_id, event_type, _json(payload),
+    )
+
+
+async def complete_v2_job(request_id: str, result: dict, verification: dict | None) -> None:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            job = await conn.fetchrow("SELECT * FROM act_jobs WHERE request_id = $1 FOR UPDATE", request_id)
+            if job is None:
+                raise RuntimeError("V2 job not found")
+            request_data = _decode_json(job["request_data"])
+            front = await conn.fetchrow(
+                "SELECT image_path FROM act_pages WHERE request_id = $1 ORDER BY page_number LIMIT 1", request_id
+            )
+            recognized = result.get("recognized_data")
+            await conn.execute(
+                """
+                INSERT INTO acts (request_id, image_path, act_type, act_number, status, recognized_data,
+                                  stroybat_data, validation_result, rejection_reasons, confidence_score,
+                                  engineer_id, processed_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+                ON CONFLICT (request_id) DO UPDATE SET
+                    image_path = EXCLUDED.image_path,
+                    act_type = EXCLUDED.act_type,
+                    act_number = EXCLUDED.act_number,
+                    status = EXCLUDED.status,
+                    recognized_data = EXCLUDED.recognized_data,
+                    stroybat_data = EXCLUDED.stroybat_data,
+                    validation_result = EXCLUDED.validation_result,
+                    rejection_reasons = EXCLUDED.rejection_reasons,
+                    confidence_score = EXCLUDED.confidence_score,
+                    engineer_id = EXCLUDED.engineer_id,
+                    processed_at = NOW()
+                """,
+                request_id, front["image_path"], request_data.get("act_type"), request_data.get("act_number"),
+                result["verification_status"], _json(recognized), _json(request_data.get("stroybat_data")),
+                _json({**result, "verification": verification}), _json(result.get("rejection_reasons") or []),
+                result.get("confidence"), request_data.get("engineer_id"),
+            )
+            act_id = await conn.fetchval("SELECT id FROM acts WHERE request_id = $1", request_id)
+            await conn.execute(
+                """
+                UPDATE act_jobs
+                SET act_id = $2, job_status = 'COMPLETED', verification_status = $3,
+                    result = $4, verification = $5, error = NULL, completed_at = NOW(), updated_at = NOW()
+                WHERE request_id = $1
+                """,
+                request_id, act_id, result["verification_status"], _json(result), _json(verification),
+            )
+            await conn.execute(
+                "INSERT INTO act_result_revisions (request_id, reference_hash, result) VALUES ($1, $2, $3)",
+                request_id, job["reference_hash"], _json(result),
+            )
+            await _insert_webhook_event(conn, request_id, "job.completed", result)
+
+
+async def fail_v2_job(request_id: str, error: dict) -> None:
+    pool = await get_pool()
+    if pool is None:
+        raise RuntimeError("DB unavailable")
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                """
+                UPDATE act_jobs
+                SET job_status = 'FAILED', error = $2, completed_at = NOW(), updated_at = NOW()
+                WHERE request_id = $1
+                """,
+                request_id, _json(error),
+            )
+            await _insert_webhook_event(conn, request_id, "job.failed", {"job_status": "FAILED"})
+
+
+async def requeue_stale_v2_jobs(stale_seconds: int) -> int:
+    pool = await get_pool()
+    if pool is None:
+        return 0
+    async with pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE act_jobs
+            SET job_status = 'QUEUED', updated_at = NOW(), retry_count = retry_count + 1
+            WHERE job_status = 'PROCESSING' AND updated_at < NOW() - make_interval(secs => $1)
+            """,
+            stale_seconds,
+        )
+    return int(result.split()[-1])
+
+
+async def get_pending_webhook_events(limit: int = 20) -> list[dict]:
+    pool = await get_pool()
+    if pool is None:
+        return []
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT * FROM webhook_events
+            WHERE status = 'PENDING' AND next_attempt_at <= NOW()
+            ORDER BY id LIMIT $1
+            """,
+            limit,
+        )
+    return [{**dict(row), "payload": _decode_json(row["payload"])} for row in rows]
+
+
+async def mark_webhook_delivered(event_id: str) -> None:
+    pool = await get_pool()
+    if pool is None:
+        return
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE webhook_events SET status = 'DELIVERED', delivered_at = NOW(), last_error = NULL WHERE event_id = $1",
+            event_id,
+        )
+
+
+async def disable_pending_webhooks() -> None:
+    pool = await get_pool()
+    if pool is None:
+        return
+    async with pool.acquire() as conn:
+        await conn.execute("UPDATE webhook_events SET status = 'DISABLED' WHERE status = 'PENDING'")
+
+
+async def mark_webhook_retry(event_id: str, attempts: int, error: str, max_attempts: int = 8) -> None:
+    pool = await get_pool()
+    if pool is None:
+        return
+    delay = min(2 ** max(0, attempts - 1), 300)
+    status = "FAILED" if attempts >= max_attempts else "PENDING"
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE webhook_events
+            SET status = $2, attempts = $3, next_attempt_at = NOW() + make_interval(secs => $4),
+                last_error = $5
+            WHERE event_id = $1
+            """,
+            event_id, status, attempts, delay, error[:2000],
+        )
+
+
+async def complete_v2_review(conn, act_id: int, status: str, corrections: dict) -> bool:
+    job = await conn.fetchrow("SELECT * FROM act_jobs WHERE act_id = $1 FOR UPDATE", act_id)
+    if job is None:
+        return False
+    result = _decode_json(job["result"]) or {}
+    result["recognized_data"] = {**(result.get("recognized_data") or {}), **corrections}
+    result["verification_status"] = status
+    result["review_status"] = "APPROVED" if status == "ACCEPTED" else "REJECTED"
+    result["reviewed_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    result["message"] = "Акт принят оператором" if status == "ACCEPTED" else "Акт отклонён оператором"
+    await conn.execute(
+        """
+        UPDATE act_jobs
+        SET verification_status = $2, result = $3, updated_at = NOW()
+        WHERE request_id = $1
+        """,
+        job["request_id"], status, _json(result),
+    )
+    await conn.execute(
+        "INSERT INTO act_result_revisions (request_id, reference_hash, result) VALUES ($1, $2, $3)",
+        job["request_id"], job["reference_hash"], _json(result),
+    )
+    await _insert_webhook_event(conn, job["request_id"], "verification.completed", result)
+    return True
