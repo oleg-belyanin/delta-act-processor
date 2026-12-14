@@ -1,0 +1,957 @@
+openapi: 3.1.0
+info:
+  title: API интеграции со Стройбатом v2
+  version: 2.0.0
+  description: |
+    Целевая редакция API для распознавания и сверки Формы-15 с данными заявки Стройбата.
+    Новые требования этой редакции в backend ещё не реализованы.
+
+    Основной сценарий — асинхронный: POST /v2/process-act возвращает 202 и status_url,
+    после чего клиент получает результат через GET или подписанный webhook.
+    На первом этапе результат используется только для отчётности и не блокирует работу инженера.
+
+    Нормативное текстовое описание: docs/stroybat_api_contract_v2.md.
+servers:
+  - url: https://SERVER
+    description: HTTPS endpoint сервиса распознавания
+tags:
+  - name: Acts
+    description: Отправка актов и получение результатов
+  - name: Documentation
+    description: Просмотр целевой спецификации API
+security:
+  - BearerAuth: []
+paths:
+  /v2/process-act:
+    post:
+      tags: [Acts]
+      operationId: processActV2
+      summary: Отправить фотографии акта на распознавание и сверку
+      description: |
+        Принимает одну или несколько фотографий Формы-15. Допускаются только лицевая сторона,
+        только оборот, несколько изображений одной стороны и side=null.
+        Имена дополнительных binary multipart-частей должны совпадать с pages[].file_key.
+      parameters:
+        - name: wait
+          in: query
+          required: false
+          description: Ожидать автоматический результат до API_V2_WAIT_TIMEOUT; не ожидает решения оператора
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProcessActMultipart'
+            encoding:
+              pages:
+                contentType: application/json
+              stroybat_data:
+                contentType: application/json
+      responses:
+        '200':
+          $ref: '#/components/responses/ActCompleted'
+        '202':
+          $ref: '#/components/responses/ActAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/RequestEntityTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ActRejected'
+        '429':
+          $ref: '#/components/responses/QueueFull'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v2/process-act/{request_id}:
+    get:
+      tags: [Acts]
+      operationId: getActV2
+      summary: Получить состояние и результат отправки
+      description: Читает сохранённое состояние и никогда не запускает модель. Возвращает HTTP 200 во всех состояниях существующего задания, включая FAILED.
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._-]{1,100}$'
+          example: REQ-2026-000123
+      responses:
+        '200':
+          $ref: '#/components/responses/ActStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v2/docs:
+    get:
+      tags: [Documentation]
+      operationId: getActV2Docs
+      summary: Открыть Swagger UI целевого API v2
+      description: Read-only HTML-документация. Не принимает фотографии или ПДн и не запускает обработку. Для Try it out требуется Bearer API_KEY.
+      security: []
+      responses:
+        '200':
+          description: Swagger UI
+          content:
+            text/html:
+              schema:
+                type: string
+  /v2/openapi.json:
+    get:
+      tags: [Documentation]
+      operationId: getActV2OpenApi
+      summary: Получить машиночитаемую спецификацию API v2
+      description: JSON-представление настоящей OpenAPI 3.1-схемы. Endpoint read-only и не содержит фотографий, распознанных данных или секретов.
+      security: []
+      responses:
+        '200':
+          description: OpenAPI 3.1 schema
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+webhooks:
+  job.completed:
+    post:
+      tags: [Acts]
+      summary: Автоматический результат готов
+      description: Отправляется на STROYBAT_WEBHOOK_URL, включая результат PENDING_REVIEW.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdHeader'
+        - $ref: '#/components/parameters/EventTimestampHeader'
+        - $ref: '#/components/parameters/EventSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEvent'
+      responses:
+        '200':
+          description: Событие принято
+        '204':
+          description: Событие принято
+  job.failed:
+    post:
+      tags: [Acts]
+      summary: Обработка завершилась технической ошибкой
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdHeader'
+        - $ref: '#/components/parameters/EventTimestampHeader'
+        - $ref: '#/components/parameters/EventSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEvent'
+      responses:
+        '200':
+          description: Событие принято
+        '204':
+          description: Событие принято
+  verification.completed:
+    post:
+      tags: [Acts]
+      summary: Оператор вынес окончательное решение
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdHeader'
+        - $ref: '#/components/parameters/EventTimestampHeader'
+        - $ref: '#/components/parameters/EventSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEvent'
+      responses:
+        '200':
+          description: Событие принято
+        '204':
+          description: Событие принято
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: API_KEY
+      description: Тот же интеграционный ключ, что и для прежнего /process-act
+  parameters:
+    EventIdHeader:
+      name: X-Act-Event-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EventTimestampHeader:
+      name: X-Act-Timestamp
+      in: header
+      required: true
+      description: Unix seconds; получатель проверяет свежесть
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    EventSignatureHeader:
+      name: X-Act-Signature
+      in: header
+      required: true
+      description: sha256=hex(HMAC_SHA256(secret, timestamp + "." + raw_request_body))
+      schema:
+        type: string
+        pattern: '^sha256=[a-f0-9]{64}$'
+  responses:
+    ActCompleted:
+      description: Автоматическая обработка завершена с результатом ACCEPTED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    ActStatus:
+      description: Сохранённое состояние существующего задания, включая QUEUED, PROCESSING, COMPLETED и FAILED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    ActAccepted:
+      description: Задание поставлено в очередь, обработка продолжается либо результат требует ручной проверки
+      headers:
+        Location:
+          description: Относительный адрес опроса; присутствует для незавершённого задания
+          schema:
+            type: string
+            example: /v2/process-act/REQ-2026-000123
+        Retry-After:
+          description: Рекомендуемая задержка перед опросом в секундах
+          schema:
+            type: integer
+            minimum: 1
+            example: 2
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+          example:
+            contract_version: '2.0'
+            request_id: REQ-2026-000123
+            engineer_id: eng-42
+            act_number: СЗ12-20001
+            task_type: 2
+            replaces_request_id: null
+            job_status: QUEUED
+            verification_status: null
+            document_hash: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+            status_url: /v2/process-act/REQ-2026-000123
+            created_at: '2026-12-08T10:00:00Z'
+            started_at: null
+            completed_at: null
+            expires_at: null
+            pages: []
+            result: null
+            error: null
+    ActRejected:
+      description: Автоматическая обработка завершена с бизнес-результатом REJECTED; не требует блокировки заявки
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    BadRequest:
+      description: INVALID_REQUEST, INVALID_PAGE_SET, MISSING_REQUIRED_PAGE или INVALID_STROYBAT_DATA
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+          example:
+            contract_version: '2.0'
+            request_id: REQ-2026-000123
+            engineer_id: eng-42
+            act_number: СЗ12-20001
+            task_type: 2
+            replaces_request_id: null
+            job_status: null
+            verification_status: null
+            pages: []
+            result: null
+            error:
+              code: INVALID_PAGE_SET
+              message: Некорректные метаданные или набор страниц
+              retryable: false
+              page_number: null
+              source_photo_id: null
+              side: null
+    Unauthorized:
+      description: UNAUTHORIZED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    NotFound:
+      description: REQUEST_NOT_FOUND или PHOTO_NOT_FOUND
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    Conflict:
+      description: REQUEST_ID_CONFLICT, REQUEST_NOT_READY или REVIEW_ALREADY_COMPLETED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    Gone:
+      description: RESULT_EXPIRED; срок доступности результата истёк
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    RequestEntityTooLarge:
+      description: PAGE_TOO_LARGE или REQUEST_TOO_LARGE
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    UnsupportedMediaType:
+      description: INVALID_IMAGE, INVALID_IMAGE_TYPE или IMAGE_TOO_COMPLEX
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    QueueFull:
+      description: QUEUE_FULL
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+    ServiceUnavailable:
+      description: MODEL_UNAVAILABLE или DB_UNAVAILABLE
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            example: 60
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ActResponse'
+  schemas:
+    Identifier:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,100}$'
+    NullableIdentifier:
+      oneOf:
+        - $ref: '#/components/schemas/Identifier'
+        - type: 'null'
+    NullableDateTime:
+      type: [string, 'null']
+      format: date-time
+    NullableSha256:
+      type: [string, 'null']
+      pattern: '^[a-f0-9]{64}$'
+    TaskType:
+      type: integer
+      enum: [1, 2, 3, 4]
+      description: 1 — МЗ, 2 — СЗ, 3 — РЗ, 4 — ОЗ
+    ActType:
+      type: string
+      enum: [service_order]
+      default: service_order
+    Side:
+      type: [string, 'null']
+      enum: [front, back, continuation, null]
+    JobStatus:
+      type: [string, 'null']
+      enum: [QUEUED, PROCESSING, COMPLETED, FAILED, null]
+    VerificationStatus:
+      type: [string, 'null']
+      enum: [ACCEPTED, PENDING_REVIEW, REJECTED, null]
+    PageInput:
+      type: object
+      additionalProperties: false
+      required: [file_key, source_photo_id, number, document_type, document_subtype]
+      properties:
+        file_key:
+          $ref: '#/components/schemas/Identifier'
+        source_photo_id:
+          allOf:
+            - $ref: '#/components/schemas/Identifier'
+          description: Уникальный идентификатор конкретной фотографии в Стройбате/Дельтаграме
+        replaces_photo_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        number:
+          type: integer
+          minimum: 1
+        document_type:
+          type: string
+          minLength: 1
+          description: Тип, определённый по QR-коду или существующим признакам фотографии
+        document_subtype:
+          type: string
+          minLength: 1
+        side:
+          $ref: '#/components/schemas/Side'
+        required:
+          type: [boolean, 'null']
+          description: Пояснение клиента; на первом этапе не делает сторону обязательной
+    PageOutput:
+      type: object
+      additionalProperties: false
+      required:
+        - number
+        - source_photo_id
+        - replaces_photo_id
+        - document_type
+        - document_subtype
+        - side
+        - detected_side
+        - side_source
+        - file_key
+        - sha256
+        - status
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        source_photo_id:
+          $ref: '#/components/schemas/Identifier'
+        replaces_photo_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        document_type:
+          type: string
+        document_subtype:
+          type: string
+        side:
+          $ref: '#/components/schemas/Side'
+        detected_side:
+          $ref: '#/components/schemas/Side'
+        side_source:
+          type: string
+          enum: [client, heading, unknown]
+        file_key:
+          $ref: '#/components/schemas/Identifier'
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        status:
+          type: string
+          enum: [UPLOADED, PROCESSED]
+    StroybatItem:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: [string, 'null']
+        name:
+          type: [string, 'null']
+        quantity:
+          type: [number, 'null']
+        price:
+          type: [number, 'null']
+        total:
+          type: [number, 'null']
+    StroybatData:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - act_number
+        - date
+        - client
+        - object_number
+        - contract_number
+        - address
+        - executor_org
+        - grand_total
+        - items
+      properties:
+        schema:
+          type: string
+          const: stroybat_reference_v1
+        act_number:
+          type: string
+          minLength: 1
+          description: Номер из NAV с исходным префиксом; совпадает с верхнеуровневым act_number
+        date:
+          type: [string, 'null']
+          description: Дата заявки в формате ДД.ММ.ГГГГ
+        client:
+          type: [string, 'null']
+          description: Клиент фактический из карточки объекта NAV
+        object_number:
+          type: [string, 'null']
+        contract_number:
+          type: [string, 'null']
+          description: Номер связанного договора
+        address:
+          type: [string, 'null']
+          description: При сравнении почтовый индекс игнорируется
+        executor_org:
+          type: [string, 'null']
+          description: Юридическое лицо исполнителя по договору
+        grand_total:
+          type: [number, 'null']
+          description: Итоговая стоимость по связанному КП
+        items:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/StroybatItem'
+    ProcessActMultipart:
+      type: object
+      required: [request_id, engineer_id, act_number, task_type, pages, stroybat_data]
+      description: Дополнительные multipart-части — только binary файлы с именами pages[].file_key
+      properties:
+        request_id:
+          $ref: '#/components/schemas/Identifier'
+        engineer_id:
+          type: string
+          minLength: 1
+        act_number:
+          type: string
+          minLength: 1
+          description: Номер заявки NAV без удаления префикса
+        task_type:
+          $ref: '#/components/schemas/TaskType'
+        act_type:
+          $ref: '#/components/schemas/ActType'
+        pages:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            type: array
+            minItems: 1
+            maxItems: 10
+            items:
+              $ref: '#/components/schemas/PageInput'
+          description: JSON-массив метаданных страниц
+          example: '[{"file_key":"page_1","source_photo_id":"photo-1001","number":1,"document_type":"act","document_subtype":"form15","side":"front"}]'
+        stroybat_data:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/StroybatData'
+          description: JSON-объект эталона заявки
+        replaces_request_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+      additionalProperties:
+        type: string
+        format: binary
+    ActResponse:
+      type: object
+      additionalProperties: false
+      required: [contract_version, request_id, job_status, verification_status, pages, result, error]
+      properties:
+        contract_version:
+          type: string
+          const: '2.0'
+        request_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        engineer_id:
+          type: [string, 'null']
+        act_number:
+          type: [string, 'null']
+        task_type:
+          oneOf:
+            - $ref: '#/components/schemas/TaskType'
+            - type: 'null'
+        replaces_request_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        job_status:
+          $ref: '#/components/schemas/JobStatus'
+        verification_status:
+          $ref: '#/components/schemas/VerificationStatus'
+        document_hash:
+          $ref: '#/components/schemas/NullableSha256'
+        status_url:
+          type: [string, 'null']
+        created_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        started_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        completed_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        expires_at:
+          allOf:
+            - $ref: '#/components/schemas/NullableDateTime'
+          description: Три календарных месяца после completed_at или последней ревизии
+        pages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageOutput'
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ActResult'
+            - type: 'null'
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/ApiError'
+            - type: 'null'
+    ActResult:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - confidence
+        - recognized_data
+        - issues
+        - comparison_issues
+        - validation_warnings
+        - rejection_reasons
+        - validated_at
+        - reviewed_at
+        - review_status
+      properties:
+        message:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 0.99
+          description: Относительная оценка надёжности, не вероятность правильности
+        recognized_data:
+          $ref: '#/components/schemas/RecognizedData'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        comparison_issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        validation_warnings:
+          type: array
+          items:
+            type: string
+        rejection_reasons:
+          type: array
+          items:
+            type: string
+        validated_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        review_status:
+          type: [string, 'null']
+          enum: [APPROVED, REJECTED, null]
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable, page_number, source_photo_id, side]
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - INVALID_PAGE_SET
+            - MISSING_REQUIRED_PAGE
+            - INVALID_STROYBAT_DATA
+            - UNAUTHORIZED
+            - REQUEST_NOT_FOUND
+            - PHOTO_NOT_FOUND
+            - REQUEST_ID_CONFLICT
+            - REQUEST_NOT_READY
+            - REVIEW_ALREADY_COMPLETED
+            - RESULT_EXPIRED
+            - PAGE_TOO_LARGE
+            - REQUEST_TOO_LARGE
+            - INVALID_IMAGE
+            - INVALID_IMAGE_TYPE
+            - IMAGE_TOO_COMPLEX
+            - QUEUE_FULL
+            - DB_UNAVAILABLE
+            - MODEL_UNAVAILABLE
+        message:
+          type: string
+        retryable:
+          type: boolean
+        page_number:
+          type: [integer, 'null']
+          minimum: 1
+        source_photo_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        side:
+          $ref: '#/components/schemas/Side'
+    Issue:
+      type: object
+      additionalProperties: false
+      required: [field, code, severity, message, page_number, source_photo_id, side]
+      properties:
+        field:
+          type: [string, 'null']
+        code:
+          type: string
+          examples: [submitted_mismatch, reference_missing, side_mismatch, side_unknown, wrong_document]
+        severity:
+          type: string
+          enum: [error, warning, info]
+        message:
+          type: string
+        page_number:
+          type: [integer, 'null']
+          minimum: 1
+        source_photo_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        side:
+          $ref: '#/components/schemas/Side'
+    RecognizedItem:
+      type: object
+      additionalProperties: false
+      required: [code, name, unit, price, quantity, total]
+      properties:
+        code:
+          type: [string, 'null']
+        name:
+          type: [string, 'null']
+        unit:
+          type: [string, 'null']
+        price:
+          type: [number, 'null']
+        quantity:
+          type: [number, 'null']
+        total:
+          type: [number, 'null']
+    RecognitionIssue:
+      type: object
+      additionalProperties: false
+      required: [field, reason, observed_fragment, message, page_number, source_photo_id, side]
+      properties:
+        field:
+          type: [string, 'null']
+        reason:
+          type: [string, 'null']
+          enum: [missing, unreadable, partial, ambiguous, signature_only, cropped, glare, blur, wrong_document, null]
+        observed_fragment:
+          type: [string, 'null']
+        message:
+          type: string
+        page_number:
+          type: [integer, 'null']
+          minimum: 1
+        source_photo_id:
+          $ref: '#/components/schemas/NullableIdentifier'
+        side:
+          $ref: '#/components/schemas/Side'
+    BackData:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - act_date
+        - executor_org
+        - client
+        - passport_series
+        - passport_number
+        - order_number
+        - order_date
+        - contract_number
+        - contract_date
+        - cost_rub
+        - cost_kop
+        - defects_detected
+        - defects_text
+        - warranty
+        - executor_name
+        - executor_signature_present
+        - customer_name
+        - customer_signature_present
+        - terms_contract_number
+        - terms_contract_date
+        - terms_customer_name
+        - terms_customer_signature_present
+        - stamp_present
+      properties:
+        schema_version:
+          type: string
+          const: form15_acceptance_back_v1
+        act_date:
+          type: [string, 'null']
+        executor_org:
+          type: [string, 'null']
+        client:
+          type: [string, 'null']
+        passport_series:
+          type: [string, 'null']
+        passport_number:
+          type: [string, 'null']
+        order_number:
+          type: [string, 'null']
+        order_date:
+          type: [string, 'null']
+        contract_number:
+          type: [string, 'null']
+        contract_date:
+          type: [string, 'null']
+        cost_rub:
+          type: [string, 'null']
+          description: Значение как на бланке, цифрами или прописью
+        cost_kop:
+          type: [string, 'null']
+          description: Значение как на бланке, цифрами или прописью
+        defects_detected:
+          type: [boolean, 'null']
+        defects_text:
+          type: [string, 'null']
+        warranty:
+          type: [boolean, 'null']
+        executor_name:
+          type: [string, 'null']
+        executor_signature_present:
+          type: [boolean, 'null']
+        customer_name:
+          type: [string, 'null']
+        customer_signature_present:
+          type: [boolean, 'null']
+        terms_contract_number:
+          type: [string, 'null']
+        terms_contract_date:
+          type: [string, 'null']
+        terms_customer_name:
+          type: [string, 'null']
+        terms_customer_signature_present:
+          type: [boolean, 'null']
+        stamp_present:
+          type: [boolean, 'null']
+    RecognizedData:
+      type: object
+      additionalProperties: true
+      required:
+        - schema_version
+        - act_type
+        - form_kind
+        - form_number
+        - act_number
+        - contract_number
+        - contract_date
+        - city
+        - date
+        - client
+        - object_number
+        - contact_phone
+        - address
+        - customer_person_name
+        - executor_org
+        - executor_person_name
+        - items
+        - grand_total
+        - executor_name
+        - executor_signature_present
+        - customer_name
+        - customer_signature_present
+        - stamp_present
+        - back
+        - field_issues
+        - image_quality_issues
+      properties:
+        schema_version:
+          type: string
+          const: form15_order_v2
+        act_type:
+          $ref: '#/components/schemas/ActType'
+        form_kind:
+          type: string
+          const: order_form15
+        form_number:
+          type: string
+          const: '15'
+        act_number:
+          type: [string, 'null']
+          description: Номер как на бланке, без добавления префикса из заявки
+        contract_number:
+          type: [string, 'null']
+        contract_date:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        date:
+          type: [string, 'null']
+        client:
+          type: [string, 'null']
+        object_number:
+          type: [string, 'null']
+        contact_phone:
+          type: [string, 'null']
+        address:
+          type: [string, 'null']
+        customer_person_name:
+          type: [string, 'null']
+        executor_org:
+          type: [string, 'null']
+        executor_person_name:
+          type: [string, 'null']
+        items:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/RecognizedItem'
+        grand_total:
+          type: [number, 'null']
+        executor_name:
+          type: [string, 'null']
+        executor_signature_present:
+          type: [boolean, 'null']
+        customer_name:
+          type: [string, 'null']
+        customer_signature_present:
+          type: [boolean, 'null']
+        stamp_present:
+          type: [boolean, 'null']
+        back:
+          oneOf:
+            - $ref: '#/components/schemas/BackData'
+            - type: 'null'
+        field_issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecognitionIssue'
+        image_quality_issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecognitionIssue'
+        raw_values:
+          type: object
+          additionalProperties: true
+    WebhookEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, event_type, request_id, status_url, job_status, verification_status, occurred_at]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          enum: [job.completed, job.failed, verification.completed]
+        request_id:
+          $ref: '#/components/schemas/Identifier'
+        status_url:
+          type: string
+        job_status:
+          $ref: '#/components/schemas/JobStatus'
+        verification_status:
+          $ref: '#/components/schemas/VerificationStatus'
+        occurred_at:
+          type: string
+          format: date-time

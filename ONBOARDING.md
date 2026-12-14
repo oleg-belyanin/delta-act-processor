@@ -12,6 +12,8 @@
 
 ## 2. Прочитать за 10–15 минут
 
+Для работы по основному плану дополнительно обязательны [AGENTS.md](AGENTS.md), [порядок ведения задач](docs/plan-process.md), [методика тестирования](docs/plan-testing.md) и применимая карточка [implementation-plan.md](docs/implementation-plan.md).
+
 1. Этот файл — назначение, компоненты и карта данных.
 2. [docs/architecture.md](docs/architecture.md) — текущая и целевая архитектура, версии зависимостей, сайзинг.
 3. [FORM_SCHEMAS.md](stage1_demo/FORM_SCHEMAS.md) и [LABELING_GUIDE.md](stage1_demo/LABELING_GUIDE.md) — поля форм и правила разметки.

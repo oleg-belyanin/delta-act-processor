@@ -1,6 +1,6 @@
 # Карта документов проекта
 
-Актуализировано 07.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
+Актуализировано 08.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
 
 ## Входные точки (корень проекта)
 
@@ -9,6 +9,16 @@
 | [../README.md](../README.md) | Первое знакомство, быстрый старт, структура папок |
 | [../ONBOARDING.md](../ONBOARDING.md) | Главная навигация: назначение, карта кода, потоки данных, куда идти с задачей |
 | [../INSTALLATION.md](../INSTALLATION.md), [../HTTPS_SETUP.md](../HTTPS_SETUP.md) | Установка и HTTPS |
+
+## Работа агентов и план реализации
+
+| Документ | Назначение |
+| --- | --- |
+| [../AGENTS.md](../AGENTS.md) | Обязательные правила работы агентов, границы изменений, данные и Git |
+| [implementation-plan.md](implementation-plan.md) | Основной план реализации и ввода сервиса OCR по карточкам |
+| [plan-process.md](plan-process.md) | Формат плана и карточек, статусы, зависимости, время, расщепление и evidence |
+| [plan-testing.md](plan-testing.md) | Контуры и обязательные проверки по типу изменения |
+| [evidence/README.md](evidence/README.md) | Правила и шаблон подтверждений фактических прогонов |
 
 ## Бизнес-документы (docs/)
 
@@ -33,7 +43,8 @@
 | [known_issues.md](known_issues.md) | Все: известные ограничения и риски |
 | [hint_verification.md](hint_verification.md) | Разработка: сверка акта с данными заявки (подсказки), результаты исследования |
 | [stroybat_api_contract.md](stroybat_api_contract.md) | Прежний синхронный API `/process-act`: одно фото лицевой стороны |
-| [stroybat_api_contract_v2.md](stroybat_api_contract_v2.md) | ⭐ API `/v2`: многостраничные акты, очередь, опрос, идемпотентность, ошибки и webhook |
+| [stroybat_api_contract_v2.md](stroybat_api_contract_v2.md) | ⭐ Целевой API `/v2`: независимые фотографии, очередь, опрос, замена, сверка, отчётность и webhook |
+| [stroybat_api_v2.openapi.yaml](stroybat_api_v2.openapi.yaml) | Машиночитаемая спецификация OpenAPI 3.1; целевые endpoint просмотра `/v2/docs` и `/v2/openapi.json` |
 | [api_contract_changes.md](api_contract_changes.md) | Проектные решения и перечень изменений `/v2` относительно прежнего API |
 | `stroybat_api_methods_review.docx` | Разбор методов API Стройбата (05.10) |
 
