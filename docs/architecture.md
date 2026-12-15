@@ -43,7 +43,7 @@ Qwen3-VL-8B выводится из эксплуатации; до заверш�
 ```mermaid
 flowchart TB
     subgraph external["Внешние"]
-        SB["Стройбат<br/>(заявка + фото)"]
+        SB["Стройбат API<br/>stroybat-api.delta.ru<br/>VIP 10.77.241.47 · delta ext 78.31.160.47<br/>curator 185.94.109.65"]
         OP["Оператор /<br/>руководитель / админ"]
     end
 
@@ -114,8 +114,16 @@ sequenceDiagram
 Схема сверена с проектом `LLMServer` (`docs/ARCHITECTURE.md`, `gateway/docker-compose.yml`).
 Шлюз `llmgate.delta.local` уже установлен; API приложений доступен по HTTPS `:8443/v1`.
 GPU-ноды и LoRA `qwen3.8-ocr` остаются целевыми компонентами. OCR обращается к модели
-**только через LLM-шлюз** (per-client ключ, лимиты, маршрутизация); AI-анонимайзер используется
-только при подключении внешних провайдеров.
+**только через LLM-шлюз** (per-client ключ, лимиты, выбор настроенного `api_base`). Все backend-соединения
+LiteLLM проходят Check Point Security Gateway. Внутренние модели LLM Server используют приоритетный stateful
+fast path без AI Agent Security и HTTPS Inspection. Внешние согласованные FQDN проходят HTTPS Inspection и
+AI Agent Security; другие назначения запрещены. AI Guardrails дополняет проверку входа/выхода и custom API,
+но не является прокси или маршрутизатором. Workforce AI Security защищает рабочие места и не заменяет
+серверный маршрут OCR.
+
+Контрагент интеграции — API Стройбата `stroybat-api.delta.ru`: VIP `10.77.241.47`, delta ext
+`78.31.160.47`, curator `185.94.109.65`. Это адреса Стройбата, а не сервиса OCR или LLM-шлюза;
+фактические DNS/сетевые маршруты и адрес webhook проверяются при подключении. Отдельный AI-роутер между LiteLLM и Check Point не вводится.
 
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 45, "rankSpacing": 70, "curve": "linear", "useMaxWidth": true}}}%%
@@ -126,7 +134,7 @@ flowchart LR
         AIP["AI-протокол"]
         OC["OpenCode через Apprica"]
         DC["DeltaChat"]
-        SB2["Стройбат"]
+        SB2["Стройбат API<br/>stroybat-api.delta.ru<br/>VIP 10.77.241.47 · delta ext 78.31.160.47<br/>curator 185.94.109.65"]
     end
 
     subgraph gateway["LLM-шлюз (развёрнут)<br/>llmgate.delta.local · 10.77.95.88<br/>4 vCPU · 8 ГБ RAM · SSD 50 ГБ"]
@@ -148,20 +156,39 @@ flowchart LR
         BASE --- L1 & L2
     end
 
-    ANON["AI-анонимайзер (DMZ)<br/>маскирование ПДн/секретов"]
-    EXT["Внешние провайдеры<br/>Яндекс / Сбер / OpenRouter"]
+    CP[["Check Point<br/>Security Gateway<br/>FIREWALL<br/>destination-политики"]]
+    GUARD["AI Guardrails / Guard API<br/>проверка входа и выхода<br/>не проксирует трафик"]
+    WORK["Workforce AI Security<br/>контроль рабочих мест"]
+    DENY["Deny по умолчанию<br/>неизвестное назначение"]
+
+    EXT["Внешние LLM API<br/>согласованные FQDN<br/>за пределами контура Delta"]
 
     OCR -- "HTTPS :8443/v1<br/>ключ OCR" --> GWN
     N8N & AIP & OC & DC -- ключи --> GWN
     SB2 -- "заявка + фото" --> OCR
-    LLM -- "HTTP :8000<br/>VLLM_API_KEY" --> V
+    LLM -- "все backend-соединения<br/>api_base выбран LiteLLM" --> CP
+    CP -- "llm.delta.local:8000<br/>Allow без AI · VLLM_API_KEY" --> V
+    CP -- "approved FQDN:443<br/>HTTPS Inspection + AI Agent Security" --> EXT
+    CP -- "другое назначение" --> DENY
+    LLM -. "при необходимости<br/>проверка входа/выхода" .-> GUARD
+    WORK -. "контроль прямого доступа<br/>к внешним AI-сервисам" .-> EXT
     LLM -- "SQL :5432" --> PG
     LLM -- "TCP :6379" --> REDIS
-    PG ~~~ V
-    REDIS ~~~ V
-    LLM -- "при необходимости" --> ANON
-    ANON -- единственный исходящий --> EXT
+    style CP fill:#fde2df,stroke:#cc2f2f,stroke-width:4px,color:#9b2c2c
+    style EXT fill:#edf0f5,stroke:#7a8594,stroke-width:2px,color:#1a202c
 ```
+
+Префикс `ext-` используется для каталога и прав виртуального ключа, но не классифицирует трафик: решение
+принимает Check Point по фактическому destination. Fallback допускается только между совместимыми deployment,
+каждое новое назначение независимо проверяется. Ошибка обязательной внешней проверки означает fail-closed.
+Отказ AI-blade или Guard API не останавливает внутренний fast path при исправном Security Gateway; полный отказ
+Security Gateway затрагивает обе зоны и закрывается HA-требованиями платформы.
+
+Первый срез ИИ-шлюза ограничивается текстовыми запросами. Передача фотографий акта и паспортных данных
+внешним OCR-моделям блокируется до отдельной проверки поддерживаемых механизмов защиты изображений,
+согласования категорий данных, прав просмотра событий Check Point, retention и стендовой приёмки по карточке
+5.009. Сквозной `request_id` связывает события LiteLLM, Guardrails и Security Gateway без включения тел запросов
+в журнал LiteLLM.
 
 Расчёт памяти из v1.11: веса FP8 ≈ 31 ГБ + служебные ≈ 5 ГБ + 2 LoRA ≈ 2 ГБ + запас ≈ 10 ГБ
 → кэш контекста ≈ 48 ГБ (≈730 тыс. токенов BF16); при 24 одновременных запросах всех клиентов
@@ -236,7 +263,7 @@ flowchart LR
 | LoRA-сервинг | ✅ Подтверждено на трёх уровнях. (1) Механизм: `--enable-lora` + динамическая загрузка/выгрузка **без рестарта** — `POST /v1/load_lora_adapter`, `POST /v1/unload_lora_adapter` при `VLLM_ALLOW_RUNTIME_LORA_UPDATING=True`; параметр `load_inplace` меняет веса под тем же именем; multi-LoRA на одном сервере (`--max-loras`, `--max-lora-rank`). (2) Код модели: языковой костяк `qwen3_5` объявляет интерфейс `SupportsLoRA` (PR #50210), LoRA для мультимодальных моделей применяется к language backbone — в точности наш случай (vision tower заморожен). (3) Оговорки vLLM: динамические эндпоинты — только в изолированном доверенном контуре (у нас vLLM :8000 внутренний, снаружи только шлюз — условие выполнено; эндпоинт дополнительно ограничиваем сетевыми правилами и read-only томом адаптеров) | [документация vLLM LoRA](https://docs.vllm.ai/en/latest/features/lora/), [PR #50210](https://git.karylab.com/Karylab-cklius/vllm/commit/ad5d29db702ce5bce78d9d3b2da1a76eab72e9c2), [supported models](https://docs.vllm.ai/en/latest/models/supported_models/) |
 | Регламент обновления `qwen3.8-ocr` | Новая версия адаптера загружается под новым именем (`ocr-v{N}`) параллельно со старой → OCR переключается на новое имя по результатам офлайн-оценки → старая версия выгружается. Рестарт vLLM не требуется; откат — переключение имени обратно | на базе API выше |
 | LiteLLM (шлюз) | Действующая версия 1.108.3, 2 workers; ключ на клиента, лимиты/ratelimit на ключ OCR, маршрутизация least-busy, health checks, журнал без тел запросов; состояние workers — в Redis, ключи и учёт — в PostgreSQL | `LLMServer/gateway/docker-compose.yml`, `LLMServer/gateway/config/litellm.base.yaml` |
-| AI-анонимайзер | Продукт на выбор; требование — маскирование ПДн до ухода наружу, блокировка при сомнении. Фото актов (паспортные данные на оборотах) внешним провайдерам не отправляются | внутреннее решение платформы |
+| Check Point AI Security (целевой) | Все backend-соединения LiteLLM проходят Security Gateway: внутренние LLM Server — stateful fast path без AI-инспекции, внешние согласованные FQDN — HTTPS Inspection + AI Agent Security, прочие — Deny. Guard API дополняет проверку и не проксирует трафик; Workforce защищает рабочие места. `ext-` — каталог/права, не security-классификатор; fallback только между совместимыми deployment. Внешняя ошибка — fail-closed; фото актов блокируются до приёмки 5.009 | `LLMServer/docs/ARCHITECTURE.md` §3.1–3.2 и карточки 6.008–6.010; [Workforce AI Security](https://sc1.checkpoint.com/documents/Workforce_AI_Security/Workforce_AI_Security/architecture/architecture_and_key_concepts.html), [R82.20 AI Agent Security](https://sc1.checkpoint.com/documents/R82.20/WebAdminGuides/EN/CP_R82.20_ThreatPrevention_AdminGuide/Content/Topics-TPG/Lakera_AI_Agent_Security.htm), [AI Guardrails](https://docs.lakera.ai/guard) |
 | **Стек обучения** | ✅ **LLaMA-Factory официально поддерживает Qwen3.8** (27B/2.4T присутствуют в списке моделей; поддержка Qwen3.5-all-series — с релиза 0.9.5). Требования: свежий main (≥ 0.9.5), transformers ≥ 5.8.0, новый закреплённый commit в Dockerfile. **Подтверждённая альтернатива — NeMo Automodel**: официальный рецепт LoRA для Qwen3.8-27B, адаптеры ранга 8 с исключением vision tower / image encoder / LM head — совпадает с нашим критерием «только LLM-слои». Критерий приёмки стека: VLM-LoRA на 27B, freeze vision-части, обучение на 1 GPU ≥ 80 ГБ | [репозиторий LLaMA-Factory](https://github.com/hiyouga/LLaMAFactory), [рецепт NeMo Automodel](https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/qwen3-8-27b) |
 | VRAM для обучения | 27B LoRA: **~76 ГБ** по практическому замеру процесса обучения → требование ≥ 80 ГБ (RTX PRO 6000 96 ГБ / A100 80 ГБ с запасом на батч) | [практика ModelScope](https://www.modelscope.cn/learn/435836) |
 
@@ -373,7 +400,7 @@ Unsloth, ранг 8, контекст 1024, мелкие кропы), но:
 | LLM-шлюз | ВМ 4 vCPU, 8 ГБ RAM, SSD 50 ГБ, nginx + LiteLLM + PostgreSQL + Redis | Действующий `llmgate.delta.local` / `10.77.95.88`; API приложений HTTPS `:8443/v1`, чат `:443`, LiteLLM UI `:9443` |
 | Сервис OCR | `ocr.delta.local` / `10.77.95.68`; 8 vCPU, 32 ГБ RAM, SSD 500 ГБ | GPU не требуется; к LLM — только через шлюз |
 | БД | Можно на узле OCR (старт); при росте — выделенная ВМ 4 vCPU/16 ГБ/SSD 500 ГБ | Резервирование — см. §8 |
-| AI-анонимайзер | ВМ в DMZ, 4 vCPU, 8 ГБ RAM | Уточнить по выбранному продукту |
+| Целевой ИИ-шлюз Check Point | AI Guardrails (SaaS или self-hosted), Check Point Security Gateway; Workforce AI Security на рабочих местах | Размещение, версии, лицензии и ресурсы определяет LLMServer 6.002; внутренние backend используют Security Gateway fast path без AI-инспекции |
 
 **Расчёт хранилища фото (закладывать при закупке):**
 

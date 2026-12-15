@@ -18,6 +18,8 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db api ngin
 
 Разработка и проверка без своего GPU — через платформенный LLM-шлюз (dev-ключ), см. [docs/architecture.md](docs/architecture.md) §6.3.
 
+В целевой архитектуре все backend-соединения LiteLLM проходят Check Point Security Gateway: внутренние модели LLM Server используют stateful fast path без AI-инспекции, а согласованные внешние FQDN — HTTPS Inspection и AI Agent Security. Guard API дополняет проверку, но не проксирует трафик; отдельный AI-роутер не используется. Для OCR-фотографий внешний маршрут остаётся закрытым до отдельной приёмки защиты изображений и обработки ПДн. См. [схему интеграции](docs/stroybat_component_interaction.md) и [описание для ИБ](docs/security_overview.md).
+
 ## Обучение модели (этап 1)
 
 Пошаговая инструкция по подготовке и короткому QLoRA/LoRA-обучению:

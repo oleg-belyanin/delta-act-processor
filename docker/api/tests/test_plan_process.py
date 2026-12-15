@@ -115,6 +115,7 @@ def parse_cards(path):
                 )
         cards.append({
             "number": number,
+            "stage": stage,
             "status": status,
             "contour": contour,
             "title": title,
@@ -214,6 +215,31 @@ class TestPlanCards(unittest.TestCase):
                 self.assertEqual(minutes, 0, card["number"])
             else:
                 self.assertEqual(finished, "—", card["number"])
+
+    def test_card_order(self):
+        stages = {}
+        for card in self.cards:
+            stages.setdefault(card["stage"], []).append(card)
+        for stage, stage_cards in stages.items():
+            seen_unclosed = False
+            last_start = None
+            for card in stage_cards:
+                if card["status"] == "выполнено":
+                    self.assertFalse(
+                        seen_unclosed,
+                        f"{card['number']}: выполненная карточка после незакрытой в этапе {stage}",
+                    )
+                    started = START_RE.findall(card["body"])[0]
+                    started_at = datetime.fromisoformat(started)
+                    if last_start is not None:
+                        self.assertGreaterEqual(
+                            started_at,
+                            last_start,
+                            f"{card['number']}: нарушен хронологический порядок в этапе {stage}",
+                        )
+                    last_start = started_at
+                else:
+                    seen_unclosed = True
 
     def test_jira_duration(self):
         for value, expected in (("0m", 0), ("45m", 45), ("2h", 120), ("1h30m", 90)):

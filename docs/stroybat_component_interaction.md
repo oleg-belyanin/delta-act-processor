@@ -1,15 +1,23 @@
 # Схема взаимодействия компонентов — Стройбат
 
-Архитектура взаимодействия компонентов для интеграции со Стройбатом. Источник: [architecture.md](architecture.md), раздел 4. Схема сверена с действующей конфигурацией проекта `LLMServer`.
+Архитектура взаимодействия компонентов для интеграции со Стройбатом. Источник: [architecture.md](architecture.md), раздел 4. Схема синхронизирована с `LLMServer/docs/ARCHITECTURE.md` §3.1–3.2.
 
 LLM-шлюз `llmgate.delta.local` уже развёрнут. GPU-нода и LoRA `qwen3.8-ocr` показаны как целевые компоненты.
 
+Все backend-соединения LiteLLM проходят через Check Point Security Gateway. Внутренний `qwen3.8-ocr` направляется к `llm.delta.local:8000` по stateful fast path без AI Agent Security и HTTPS Inspection. Внешние модели доступны только к согласованным FQDN через HTTPS Inspection и AI Agent Security; прочие назначения запрещаются. Отдельный AI-роутер между LiteLLM и Check Point не используется.
+
+LiteLLM выбирает заранее настроенный `api_base`, проверяет ключ, права и лимиты. AI Guardrails / Guard API дополняет проверку входа, выхода и custom API, но не проксирует трафик и не заменяет Security Gateway. Workforce AI Security контролирует прямой доступ к внешним AI-сервисам на рабочих местах и не заменяет серверную защиту OCR.
+
+Префикс `ext-` используется для понятного каталога и прав ключа, но не является security-классификатором. Fallback допускается только между совместимыми deployment; каждое новое назначение независимо проверяется Check Point. Ошибка обязательной внешней проверки означает fail-closed. Отказ AI-blade или Guard API не останавливает внутренний fast path при исправном Security Gateway; полный отказ Security Gateway закрывается HA-требованиями платформы.
+
+Первый внешний срез ИИ-шлюза поддерживает только текст: передача фотографий акта внешним моделям блокируется до отдельной проверки modalities, согласования обработки данных и стендовой приёмки по карточке 5.009.
+
 ```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 45, "rankSpacing": 70, "curve": "linear", "useMaxWidth": true}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 45, "rankSpacing": 65, "curve": "linear", "useMaxWidth": true}}}%%
 flowchart LR
     subgraph clients["Интеграция со Стройбатом"]
         direction TB
-        SB["Стройбат"]
+        SB["Стройбат API<br/>stroybat-api.delta.ru<br/>VIP 10.77.241.47<br/>delta ext 78.31.160.47<br/>curator 185.94.109.65"]
         OCR["Сервис OCR<br/>ocr.delta.local · 10.77.95.68<br/>8 vCPU · 32 ГБ RAM"]
     end
 
@@ -22,6 +30,8 @@ flowchart LR
         GWN -- "HTTP :4000" --> LLM
     end
 
+    CP[["Check Point<br/>Security Gateway<br/>FIREWALL<br/>destination-политики"]]
+
     subgraph llmhost["Целевой LLM-сервер · llm.delta.local<br/>RTX PRO 6000 96 ГБ · 24 CPU · 128 ГБ RAM"]
         direction TB
         V["vLLM 0.33.0 · :8000"]
@@ -31,11 +41,15 @@ flowchart LR
         BASE --- L1
     end
 
+    EXT["Внешние LLM API<br/>разрешённые внешние модели"]
+
     SB -- "заявка + фото" --> OCR
     OCR -- "HTTPS :8443/v1<br/>ключ OCR" --> GWN
-    LLM -- "HTTP :8000<br/>VLLM_API_KEY" --> V
+    LLM -- "все backend-соединения<br/>api_base выбран LiteLLM" --> CP
+    CP -- "llm.delta.local:8000<br/>Allow без AI · VLLM_API_KEY" --> V
+    CP -- "approved FQDN:443<br/>HTTPS Inspection + AI Agent Security" --> EXT
     LLM -- "SQL :5432" --> PG
     LLM -- "TCP :6379" --> REDIS
-    PG ~~~ V
-    REDIS ~~~ V
+    style CP fill:#fde2df,stroke:#cc2f2f,stroke-width:4px,color:#9b2c2c
+    style EXT fill:#edf0f5,stroke:#7a8594,stroke-width:2px,color:#1a202c
 ```

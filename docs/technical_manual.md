@@ -80,6 +80,14 @@ ls -la models/Qwen3-VL-8B-Instruct
 
 Путь к основной модели задаётся через `MODEL_HOST_DIR` в `.env`. Инструкция по переключению моделей для текущего стенда — [archive/model_switching.md](archive/model_switching.md); регламент LoRA для платформенного стека — [architecture.md](architecture.md) §6.4.
 
+### Целевой LLM-шлюз и внешние модели
+
+После миграции сервис OCR использует только `https://llmgate.delta.local:8443/v1` и отдельный серверный ключ OCR. LiteLLM выбирает заранее настроенный `api_base`; все backend-соединения проходят Check Point Security Gateway. Внутренний `qwen3.8-ocr` направляется к `llm.delta.local:8000` по stateful fast path без AI-инспекции. Прямой доступ OCR к GPU, обход Security Gateway и произвольный внешний `api_base` не настраиваются.
+
+Внешние согласованные FQDN проходят Check Point HTTPS Inspection и AI Agent Security; прочие назначения отклоняются. AI Guardrails / Guard API дополняет проверку входа, выхода и custom API, но не проксирует трафик. Сервис OCR и LiteLLM не имеют прямого внешнего egress, внешние ключи провайдеров на сервере OCR не хранятся. Fallback настраивается только между совместимыми deployment и не обходит проверку нового destination. Ошибка обязательной внешней проверки возвращает безопасную ошибку (fail-closed). Отказ AI-blade или Guard API не останавливает внутренний fast path при исправном Security Gateway; полный отказ Security Gateway обрабатывается HA-схемой платформы.
+
+До завершения карточки 5.009 внешние OCR-модели для фотографий актов не используются: первый срез Check Point рассчитан на текст, а защита изображений, обработка ПДн и потоковые ответы требуют отдельной стендовой приёмки. Workforce AI Security администрируется на рабочих местах и не заменяет серверный контроль OCR.
+
 ## Сборка
 
 ```bash
@@ -139,6 +147,8 @@ https://SERVER_IP
 Доступны две версии: прежний синхронный `POST /process-act` для одной лицевой стороны и `/v2/process-act`
 для многостраничных актов, очереди, опроса результата и webhook. Полный контракт и переменные окружения v2 —
 [stroybat_api_contract_v2.md](stroybat_api_contract_v2.md). Ниже описан прежний endpoint.
+
+Адреса API Стройбата как контрагента интеграции: `stroybat-api.delta.ru`, VIP `10.77.241.47`, delta ext `78.31.160.47`, curator `185.94.109.65`. Они не заменяют адрес сервиса OCR (`ocr.delta.local`) в базовом URL API. Для webhook используется `https://stroybat-api.delta.ru/<согласованный-путь-событий>`; фактический путь, DNS и сетевой маршрут подтверждаются перед настройкой.
 
 Endpoint:
 

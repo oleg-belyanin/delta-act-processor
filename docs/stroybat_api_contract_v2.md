@@ -41,6 +41,17 @@ API v2 принимает фотографии Формы-15 с метаданн
 https://SERVER
 ```
 
+`SERVER` — адрес сервиса OCR (`ocr.delta.local` в целевом контуре). Адреса контрагента Стройбата отличаются от базового URL OCR:
+
+| Назначение | DNS / IP |
+| --- | --- |
+| API Стройбата | `stroybat-api.delta.ru` |
+| VIP | `10.77.241.47` |
+| delta ext | `78.31.160.47` |
+| curator | `185.94.109.65` |
+
+Фактические DNS-записи, исходящие адреса webhook и разрешённые сетевые маршруты проверяются перед подключением; перечисление всех адресов не означает их автоматическое использование каждым сценарием.
+
 Используется только HTTPS. Все ответы v2, включая ошибки, имеют JSON-формат.
 
 Для просмотра целевой спецификации предусмотрены `GET /v2/docs` (Swagger UI) и `GET /v2/openapi.json` (OpenAPI 3.1). До их реализации машиночитаемый источник контракта — [stroybat_api_v2.openapi.yaml](stroybat_api_v2.openapi.yaml). Архитектурные требования к публикации — раздел 9.3 [architecture.md](architecture.md).
@@ -551,7 +562,7 @@ Authorization: Bearer <API_KEY>
 Webhook включается конфигурацией:
 
 ```env
-STROYBAT_WEBHOOK_URL=https://stroybat.example/acts/events
+STROYBAT_WEBHOOK_URL=https://stroybat-api.delta.ru/<согласованный-путь-событий>
 STROYBAT_WEBHOOK_SECRET=<отдельный-секрет>
 ```
 

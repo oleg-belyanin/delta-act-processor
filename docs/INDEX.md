@@ -53,6 +53,7 @@
 | Документ | Назначение |
 | --- | --- |
 | [architecture.md](architecture.md) | ⭐ Текущая и целевая архитектура приложения (mermaid), пробелы и меры, версии зависимостей, сайзинг железа |
+| [stroybat_component_interaction.md](stroybat_component_interaction.md) | Целевая схема Стройбат/OCR: внутренние и внешние модели через LiteLLM и Check Point Security Gateway |
 | [architecture_changes_2026-12-07.md](architecture_changes_2026-12-07.md) | Изменения `2bfdc2e → 2cb3689`, последствия и новые предложения по архитектуре/API |
 | `LLM_platform_infrastructure_v1.11.docx` | Архитектура общей LLM-платформы: размещение компонентов, ресурсы, расчёт VRAM и нагрузки |
 | `LLM_platform_infrastructure_scheme_v2.drawio` / `.svg` | Текущая схема размещения и разрешённых соединений |
