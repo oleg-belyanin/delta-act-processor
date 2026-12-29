@@ -25,9 +25,10 @@ node_modules/
 frontend/dist/
 frontend/build/
 
-# ── Логи и временные файлы ──
+# ── Логи, выпуски и временные файлы ──
 *.log
 train_log.txt
+/dist/
 
 # ── ОС / редактор / секреты ──
 .DS_Store
@@ -90,3 +91,6 @@ docker/api/scripts/
 /Проверка_эталонов_Форма-15.zip
 /stage1_demo/labels_backup_*/
 /stage1_demo/labels_back_backup_*/
+
+# Книги контроля разметки могут содержать вложенные фотографии.
+/docs/ft/*.[xX][lL][sS][xX]

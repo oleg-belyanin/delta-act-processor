@@ -121,38 +121,41 @@ async def correct_act(act_id: int, body: CorrectRequest):
     new_status = "ACCEPTED" if body.action == "approve" else "REJECTED"
 
     async with pool.acquire() as conn:
-        existing = await conn.fetchrow("SELECT image_path FROM acts WHERE id = $1", act_id)
-        if existing is None:
-            raise HTTPException(status_code=404, detail="Акт не найден")
+        async with conn.transaction():
+            existing = await conn.fetchrow("SELECT image_path FROM acts WHERE id = $1", act_id)
+            if existing is None:
+                raise HTTPException(status_code=404, detail="Акт не найден")
 
-        row = await conn.fetchrow(
-            """
-            UPDATE acts
-            SET status = $1,
-                operator_corrections = $2,
-                corrected_at = NOW()
-            WHERE id = $3
-            RETURNING id, status
-            """,
-            new_status,
-            json.dumps(body.corrections, ensure_ascii=False),
-            act_id,
-        )
-
-        # в обучающий датасет попадают только подтверждённые оператором акты, без дублей
-        if body.action == "approve" and body.corrections:
-            await conn.execute("DELETE FROM finetuning_dataset WHERE act_id = $1", act_id)
-            await conn.execute(
+            row = await conn.fetchrow(
                 """
-                INSERT INTO finetuning_dataset (act_id, image_path, corrected_data)
-                VALUES ($1, $2, $3)
+                UPDATE acts
+                SET status = $1,
+                    operator_corrections = $2,
+                    corrected_at = NOW()
+                WHERE id = $3
+                RETURNING id, status
                 """,
-                act_id,
-                existing["image_path"],
+                new_status,
                 json.dumps(body.corrections, ensure_ascii=False),
+                act_id,
             )
 
-        await complete_v2_review(conn, act_id, new_status, body.corrections)
+            # в обучающий датасет попадают только подтверждённые оператором акты, без дублей
+            if body.action == "approve" and body.corrections:
+                await conn.execute("DELETE FROM finetuning_dataset WHERE act_id = $1", act_id)
+                await conn.execute(
+                    """
+                    INSERT INTO finetuning_dataset (act_id, image_path, corrected_data)
+                    VALUES ($1, $2, $3)
+                    """,
+                    act_id,
+                    existing["image_path"],
+                    json.dumps(body.corrections, ensure_ascii=False),
+                )
+
+            review_result = await complete_v2_review(conn, act_id, new_status, body.corrections)
+            if review_result is False:
+                raise HTTPException(status_code=409, detail="Ручная проверка уже завершена")
 
     msg = "Акт исправлен и принят" if body.action == "approve" else "Акт отклонён"
     return {"status": row["status"], "message": msg}

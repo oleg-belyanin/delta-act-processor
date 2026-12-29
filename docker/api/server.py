@@ -104,9 +104,13 @@ async def start_retention_job():
 
 @app.on_event("startup")
 async def start_training_scheduler():
-    """Фоновая проверка расписания авто-обучения (раз в минуту)."""
+    """Фоновая проверка расписания авто-обучения в прежнем GPU-контуре."""
     import asyncio
     from services import training_service
+
+    if not training_service.training_enabled():
+        logger.info("Training scheduler disabled")
+        return
 
     async def _loop():
         while True:
@@ -134,9 +138,15 @@ async def start_v2_worker():
 
     _v2_stop.clear()
     _v2_worker = asyncio.create_task(act_v2_service.run_worker(_v2_stop))
-    _v2_worker.add_done_callback(
-        lambda task: logger.error("V2 worker died: %s", task.exception()) if not task.cancelled() else None
-    )
+
+    def worker_done(task: asyncio.Task) -> None:
+        if task.cancelled():
+            return
+        error = task.exception()
+        if error is not None:
+            logger.error("V2 worker died: %s", error)
+
+    _v2_worker.add_done_callback(worker_done)
     logger.info("V2 worker started")
 
 

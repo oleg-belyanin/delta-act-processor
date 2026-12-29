@@ -88,8 +88,62 @@ def test_incoming_files_are_removed_after_a_day_even_when_retention_is_off(tmp_p
 
 
 def test_retention_settings_default_to_off(monkeypatch):
-    for name in ("RETENTION_PHOTO_DAYS", "RETENTION_RECORD_DAYS", "RETENTION_AUDIT_DAYS"):
+    for name in (
+        "RETENTION_PHOTO_DAYS", "RETENTION_RECORD_DAYS", "RETENTION_V1_RECORD_DAYS",
+        "RETENTION_V2_RECORD_DAYS", "RETENTION_V2_REVISION_DAYS", "RETENTION_WEBHOOK_DAYS",
+        "RETENTION_AUDIT_DAYS",
+    ):
         monkeypatch.delenv(name, raising=False)
-    assert retention_service.get_settings() == {"photo_days": 0, "record_days": 0, "audit_days": 0}
+    assert retention_service.get_settings() == {
+        "photo_days": 0, "v1_record_days": 0, "v2_record_days": 0,
+        "revision_days": 0, "webhook_days": 0, "audit_days": 0,
+    }
     monkeypatch.setenv("RETENTION_PHOTO_DAYS", "abc")
     assert retention_service.get_settings()["photo_days"] == 0
+
+
+def test_legacy_record_retention_applies_only_when_separate_value_is_blank(monkeypatch):
+    monkeypatch.setenv("RETENTION_RECORD_DAYS", "9")
+    monkeypatch.setenv("RETENTION_V1_RECORD_DAYS", "")
+    monkeypatch.setenv("RETENTION_V2_RECORD_DAYS", "4")
+    settings = retention_service.get_settings()
+    assert settings["v1_record_days"] == 9
+    assert settings["v2_record_days"] == 4
+
+
+def test_run_once_applies_each_independent_retention(monkeypatch, tmp_path):
+    import asyncio
+    import database
+
+    monkeypatch.setattr(retention_service, "STATIC_DIR", tmp_path)
+    values = {
+        "RETENTION_V1_RECORD_DAYS": "11", "RETENTION_V2_RECORD_DAYS": "12",
+        "RETENTION_V2_REVISION_DAYS": "13", "RETENTION_WEBHOOK_DAYS": "14",
+        "RETENTION_AUDIT_DAYS": "15",
+    }
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+    calls = []
+
+    def cleanup(name, result):
+        async def run(days):
+            calls.append((name, days))
+            return result
+        return run
+
+    monkeypatch.setattr(database, "anonymize_v1_acts_older_than", cleanup("v1", 1))
+    monkeypatch.setattr(database, "anonymize_v2_jobs_older_than", cleanup("v2", 2))
+    monkeypatch.setattr(database, "delete_v2_revisions_older_than", cleanup("revisions", 3))
+    monkeypatch.setattr(database, "delete_webhook_events_older_than", cleanup("webhooks", 4))
+    monkeypatch.setattr(database, "delete_audit_older_than", cleanup("audit", 5))
+
+    async def write(entry):
+        calls.append(("audit-write", entry["details"]["removed"]))
+
+    monkeypatch.setattr(audit_service, "write", write)
+    result = asyncio.run(retention_service.run_once())
+    assert result == {
+        "photos": 0, "incoming": 0, "records": 1, "v2_records": 2,
+        "revisions": 3, "webhooks": 4, "audit": 5,
+    }
+    assert calls[:5] == [("v1", 11), ("v2", 12), ("revisions", 13), ("webhooks", 14), ("audit", 15)]

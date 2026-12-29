@@ -502,30 +502,37 @@ _GENERIC_FIELD_MESSAGES = [
 
 
 def _build_issues(recognized: Optional[dict], correction_issues: Optional[list[dict]] = None) -> list[dict]:
-    """Единый чек-лист для инженера: по одной записи на поле {field, code, severity, message}.
+    """Единый чек-лист для инженера: по одной записи на поле и страницу {field, code, severity, message}.
 
     Источники: причины статуса (correction_issues), замечания модели, проверка пустых полей и подсказки о качестве фото.
-    Если по полю несколько замечаний, остаётся самое важное и конкретное.
+    Если по полю на одной странице несколько замечаний, остаётся самое важное и конкретное.
     """
     candidates: list[dict] = []
 
-    def add(field, code, severity, message):
-        candidates.append({"field": field, "code": code, "severity": severity, "message": message})
+    def add(field, code, severity, message, context=None):
+        item = {"field": field, "code": code, "severity": severity, "message": message}
+        if context and context.get("page_number") is not None:
+            item.update(page_number=context.get("page_number"), source_photo_id=context.get("source_photo_id"),
+                        side=context.get("side"))
+        candidates.append(item)
 
     for issue in correction_issues or []:
-        add(issue.get("field"), issue.get("reason") or "ambiguous", issue.get("severity") or "warning", issue.get("message") or "Проверьте поле")
+        add(issue.get("field"), issue.get("reason") or "ambiguous", issue.get("severity") or "warning",
+            issue.get("message") or "Проверьте поле", issue)
     if recognized:
         for issue in recognized.get("field_issues") or []:
             if isinstance(issue, dict) and issue.get("field") != "image":
-                add(issue.get("field"), issue.get("reason") or "ambiguous", "warning", issue.get("message") or "Поле требует проверки")
+                add(issue.get("field"), issue.get("reason") or "ambiguous", "warning",
+                    issue.get("message") or "Поле требует проверки", issue)
         for field, message in _GENERIC_FIELD_MESSAGES:
             if recognized.get(field) in (None, "", []):
                 add(field, "required_missing", "warning", message)
         for issue in recognized.get("image_quality_issues") or []:
             if isinstance(issue, dict):
-                add("image", issue.get("reason") or "blur", "info", issue.get("message") or "Проверьте качество фото")
+                add("image", issue.get("reason") or "blur", "info", issue.get("message") or "Проверьте качество фото",
+                    issue)
 
-    best: dict[str, dict] = {}
+    best: dict[tuple, dict] = {}
     issues: list[dict] = []
     for item in candidates:
         field = item["field"]
@@ -533,10 +540,11 @@ def _build_issues(recognized: Optional[dict], correction_issues: Optional[list[d
             if item not in issues:
                 issues.append(item)
             continue
-        current = best.get(field)
+        key = (field, item.get("page_number"), item.get("source_photo_id"), item.get("side"))
+        current = best.get(key)
         rank = (_SEVERITY_RANK.get(item["severity"], 1), _REASON_RANK.get(item["code"], 3))
         if current is None or rank < current["rank"]:
-            best[field] = {"item": item, "rank": rank, "pos": current["pos"] if current else len(issues)}
+            best[key] = {"item": item, "rank": rank, "pos": current["pos"] if current else len(issues)}
             if current is None:
                 issues.append(None)  # место под запись поля, чтобы порядок остался стабильным
     for field, entry in best.items():

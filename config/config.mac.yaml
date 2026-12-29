@@ -1,10 +1,10 @@
-# Конфиг для запуска на Mac (см. docker-compose.mac.yml): нейросеть — MLX-сервер на хосте.
+# Конфиг для запуска на Mac (см. docker-compose.mac.yml): нейросеть — платформенный LLM-шлюз.
 integration:
   mode: webhook
   manual_review_enabled: false
 neural_network:
-  vllm_url: http://host.docker.internal:8090
-  model: models/Qwen3-VL-8B-form13-mlx8
+  vllm_url: ''
+  model: ''
   # 0/null = использовать значение по умолчанию из кода/окружения
   lora_adapter: ''
   max_tokens: 0

@@ -9,12 +9,12 @@
 
 ## 1. Сборка и проверка образов
 
-Образы собираются под linux/amd64. Распознавание без GPU не проверялось.
+Образы собираются под linux/amd64. Основной runtime — CPU-only с инференсом через LLM-шлюз; реальный шлюз проверяется отдельными стендовыми карточками.
 
 ```bash
 sudo scripts/prepare_dirs.sh            # на Linux: каталоги данных принадлежат uid 10001 (контейнеры не от root)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build api frontend nginx vllm
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile gpu up -d
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build api frontend nginx
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 curl -k https://localhost/health
 python scripts/e2e_test.py   # нужны ADMIN_PASSWORD и API_KEY в окружении
 ```
@@ -33,17 +33,14 @@ python scripts/e2e_test.py   # нужны ADMIN_PASSWORD и API_KEY в окру�
 - [ ] На уже работающих стендах: сменить пароль `admin` (и `user`), если он остался `admin`.
 - [x] `.env` не коммитится (`.gitignore`).
 
-## 3. Архив для аудита
+## 3. Архив для аудита и эксплуатационный выпуск
 
 Решение: передаём **без истории git**. История содержит прежние версии отчётов с ФИО и хэш старого пароля `admin`.
 
 - [x] Внутренние отчёты замеров, `docs/*.xlsx`, `*.docx` и файлы Office исключены из репозитория (`.gitignore`, папка `reports/`).
 - [x] Реальные данные (ФИО, адреса, номера актов) убраны из тестов, документации, заглушки и промпта. Пример в промпте записан плейсхолдерами; реальные значения лежат в `stage1_demo/prompts/form13_example.local.json` (вне git, `*.local.json` в `.gitignore`) и передаются на сервер отдельно от архива вместе с весами модели.
-- [ ] Перед сборкой архива: `python scripts/check_no_pii.py` (по git) и `python scripts/check_no_pii.py --dir <распакованный архив>`; код возврата 0.
-- [ ] Собрать архив из закоммиченного HEAD, не из рабочей папки (в ней `backups/`, `.env`, `static/acts`, `models`, `node_modules`):
-      ```bash
-      git archive --format=zip -o act_processor_audit.zip HEAD
-      ```
+- [ ] Для эксплуатационной поставки собрать выпуск по [инструкции](release.md): `python scripts/build_release.py --version <vYYYY.MM.DD.N>`. Сценарий использует явный allowlist вместо копирования всей рабочей папки, сохраняет commit и хеш дерева, выполняет `check_no_pii.py` на распакованном снапшоте и Gitleaks, создаёт SBOM/Trivy и SHA256SUMS.
+- [ ] Проверить выпуск: `python scripts/verify_release.py <архив-выпуска.tar.gz>`; код возврата 0. Отдельный аудит только закоммиченного HEAD при необходимости выполняется прежним `git archive`, но не заменяет проверенный офлайн-выпуск.
 - [ ] На стенде, откуда снят дамп `backups/backup_acts.sql`: сменить пароли `admin` и `user`; сам файл хранить вне репозитория и вне архивов.
 
 ## 4. Самопроверка сканерами
@@ -63,7 +60,7 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed <образ>
 - [ ] `npm audit`: vite 5.x / esbuild (уязвимость dev-сервера). В итоговый образ не попадает, закрывается обновлением до vite 8 (мажорное обновление, проверять сборку).
 - [ ] Предупреждение `error reading bcrypt version` в логах API: безвредное, связано с passlib 1.7.4 и bcrypt 4.x.
 - [ ] Положить сертификат предприятия в `docker/nginx/certs` (`HTTPS_SETUP.md`); до этого работает самоподписанный, который нужно добавить в доверенные у Стройбата.
-- [ ] Определить сроки хранения и задать `RETENTION_PHOTO_DAYS`, `RETENTION_RECORD_DAYS`, `RETENTION_AUDIT_DAYS` в `.env` (по умолчанию 0, ничего не удаляется).
+- [ ] Согласовать с владельцем и ИБ сроки хранения и задать `RETENTION_PHOTO_DAYS`, `RETENTION_V1_RECORD_DAYS`, `RETENTION_V2_RECORD_DAYS`, `RETENTION_V2_REVISION_DAYS`, `RETENTION_WEBHOOK_DAYS`, `RETENTION_AUDIT_DAYS` в `.env` (по умолчанию 0, ничего не удаляется); настроить `BACKUP_RETENTION_COUNT` и внешнее хранилище по [регламенту](backup_restore.md).
 - [ ] Решить, куда отправлять журнал действий (JSON-строки логгера `audit` в stdout контейнера api).
 
 ## 6. Что сообщить аудиторам

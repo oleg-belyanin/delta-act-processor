@@ -1,12 +1,10 @@
 #!/bin/bash
-# Запуск всех сервисов проекта act_processor_docs_emb.
-# Использование:
-#   ./scripts/start.sh           # поднять контейнеры (если образы уже собраны)
-#   ./scripts/start.sh --build   # пересобрать образы api/frontend перед запуском
-#   ./scripts/start.sh --gpu     # явно включить gpu-профиль для vllm (по умолчанию вкл)
+# Запуск сервисов act_processor.
+#   ./scripts/start.sh           # целевой CPU-only runtime через LLM-шлюз
+#   ./scripts/start.sh --build   # пересобрать образы перед запуском
+#   ./scripts/start.sh --gpu     # прежний Qwen3-VL-стенд с профилем legacy-gpu
 set -e
 
-# работаем из каталога проекта, откуда бы скрипт ни был запущен
 cd "$(dirname "$0")/.."
 
 if [ ! -f .env ]; then
@@ -31,27 +29,28 @@ if [ ! -f .env ]; then
   else
     echo "==> python3 not found; secrets were not generated automatically"
   fi
-  echo "==> .env created. Demo mode uses REQUIRE_API_KEY=false by default."
 fi
 
-BUILD=""
-PROFILE_GPU=1
+BUILD=()
+LEGACY=0
 for arg in "$@"; do
   case "$arg" in
-    --build) BUILD="--build" ;;
-    --no-gpu) PROFILE_GPU=0 ;;
+    --build) BUILD=(--build) ;;
+    --gpu) LEGACY=1 ;;
+    --no-gpu) LEGACY=0 ;;
+    *) echo "Unknown option: $arg" >&2; exit 64 ;;
   esac
 done
 
-echo "==> Bringing up base services (db, api, frontend, nginx)"
-docker compose up -d $BUILD db api frontend nginx
-
-if [ "$PROFILE_GPU" -eq 1 ]; then
-  echo "==> Bringing up vllm (gpu profile)"
-  docker compose --profile gpu up -d $BUILD vllm
-else
-  echo "==> vllm skipped (--no-gpu)"
+COMPOSE=(docker compose)
+SERVICES=(db api frontend nginx)
+if [ "$LEGACY" -eq 1 ]; then
+  COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu)
+  SERVICES+=(vllm)
 fi
+
+echo "==> Bringing up services: ${SERVICES[*]}"
+"${COMPOSE[@]}" up -d "${BUILD[@]}" "${SERVICES[@]}"
 
 echo "==> Waiting for services to become healthy..."
 wait_health() {
@@ -66,11 +65,13 @@ wait_health() {
     sleep 2
     i=$((i+1))
   done
-  echo "    $name: NOT READY (check 'docker compose logs $name')"
+  echo "    $name: NOT READY (check '${COMPOSE[*]} logs $name')"
   return 1
 }
 
-wait_health api     https://127.0.0.1/health
-wait_health vllm   http://127.0.0.1:8001/health
+wait_health api https://127.0.0.1/health
+if [ "$LEGACY" -eq 1 ]; then
+  wait_health vllm http://127.0.0.1:8001/health
+fi
 
 echo "==> Done. Demo page: https://localhost/stub-stroybat.html"

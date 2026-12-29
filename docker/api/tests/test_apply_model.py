@@ -92,6 +92,7 @@ def test_training_start_rebuilds_dataset_before_stopping_vllm(monkeypatch, tmp_p
 
     from services import training_service
 
+    monkeypatch.setenv("TRAINING_ENABLED", "true")
     script = tmp_path / "train.sh"
     script.write_text("#!/bin/bash\n")
     calls = []
@@ -109,6 +110,16 @@ def test_training_start_rebuilds_dataset_before_stopping_vllm(monkeypatch, tmp_p
 
     assert ok is False and "Недостаточно" in message
     assert calls == ["prepare"]
+
+
+def test_training_disabled_in_target_runtime(monkeypatch):
+    from services import training_service
+
+    monkeypatch.delenv("TRAINING_ENABLED", raising=False)
+    ok, message = asyncio.run(training_service.TrainingManager().start(labels_count=3))
+
+    assert ok is False and "legacy-gpu" in message
+    assert asyncio.run(training_service.maybe_auto_retrain()) is False
 
 
 def test_prepare_dataset_builds_from_files_and_operator_samples(monkeypatch):

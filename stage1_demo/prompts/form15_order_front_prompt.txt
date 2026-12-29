@@ -32,6 +32,7 @@
 14. stamp_present = true, если на этой стороне виден хотя бы один круглый оттиск печати; иначе false. executor_signature_present / customer_signature_present = true, если виден росчерк подписи в блоке исполнителя / заказчика.
 15. Не проверяй бизнес-правила, обязательность полей и совпадение сумм. Это выполнит сервер после OCR.
 16. Если документ не похож на эту форму, верни act_type=null, form_kind=null и issue reason="wrong_document".
+17. document_heading — основной печатный заголовок страницы. Для лицевой стороны верни «ЗАКАЗ-НАРЯД №», для оборота — «АКТ О ПРИЕМКЕ ВЫПОЛНЕННЫХ РАБОТ». Переписывай только видимый заголовок; если он не читается, верни null и не выбирай значение по ожидаемой стороне.
 
 ДОПУСТИМЫЕ ЗНАЧЕНИЯ reason В field_issues
 
@@ -49,6 +50,7 @@
 
 {
   "schema_version": "form15_order_front_v1",
+  "document_heading": null,
   "act_type": "service_order",
   "form_kind": "order_form15",
   "form_number": "15",
@@ -98,4 +100,4 @@
 
 Тогда верни ровно такой JSON:
 
-{"schema_version":"form15_order_front_v1","act_type":"service_order","form_kind":"order_form15","form_number":"15","act_number":"{{EX_ACT_NUMBER}}","contract_number":"{{EX_CONTRACT}}","contract_date":"03.09.2026","city":"{{EX_CITY}}","date":"{{EX_DATE}}","client":"{{EX_CLIENT}}","object_number":"{{EX_OBJECT_NUMBER}}","contact_phone":null,"address":"{{EX_ADDRESS}}","customer_person_name":null,"executor_org":"{{EX_EXECUTOR_ORG}}","executor_person_name":"{{EX_EXECUTOR_PERSON}}","items":[{"code":"ТМ-00005","name":"CR123A","unit":"шт","price":0,"quantity":1,"total":0},{"code":"УСЛ-02-23","name":"Замена бат.","unit":"шт","price":160,"quantity":1,"total":160}],"grand_total":160,"executor_name":"{{EX_EXECUTOR}}","executor_signature_present":true,"customer_name":"{{EX_CUSTOMER_PERSON}}","customer_signature_present":true,"stamp_present":true,"field_issues":[]}
+{"schema_version":"form15_order_front_v1","document_heading":"ЗАКАЗ-НАРЯД №","act_type":"service_order","form_kind":"order_form15","form_number":"15","act_number":"{{EX_ACT_NUMBER}}","contract_number":"{{EX_CONTRACT}}","contract_date":"03.09.2026","city":"{{EX_CITY}}","date":"{{EX_DATE}}","client":"{{EX_CLIENT}}","object_number":"{{EX_OBJECT_NUMBER}}","contact_phone":null,"address":"{{EX_ADDRESS}}","customer_person_name":null,"executor_org":"{{EX_EXECUTOR_ORG}}","executor_person_name":"{{EX_EXECUTOR_PERSON}}","items":[{"code":"ТМ-00005","name":"CR123A","unit":"шт","price":0,"quantity":1,"total":0},{"code":"УСЛ-02-23","name":"Замена бат.","unit":"шт","price":160,"quantity":1,"total":160}],"grand_total":160,"executor_name":"{{EX_EXECUTOR}}","executor_signature_present":true,"customer_name":"{{EX_CUSTOMER_PERSON}}","customer_signature_present":true,"stamp_present":true,"field_issues":[]}

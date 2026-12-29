@@ -18,6 +18,10 @@ MODEL_DIR = Path(os.getenv("FINETUNE_MODEL_DIR", "/app/models"))
 HISTORY_FILE = TRAIN_LOG_DIR / "history.json"
 
 
+def training_enabled() -> bool:
+    return os.getenv("TRAINING_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _utcnow() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -89,6 +93,8 @@ class TrainingManager:
 
     async def start(self, labels_count: int) -> tuple[bool, str | dict]:
         async with self._lock:
+            if not training_enabled():
+                return False, "Обучение доступно только в прежнем GPU-контуре (профиль legacy-gpu)"
             if self.process and self.process.returncode is None:
                 return False, "Обучение уже запущено"
 
@@ -280,6 +286,8 @@ def get_history() -> list[dict]:
 
 async def maybe_auto_retrain(trigger: str = "auto") -> bool:
     """Если авто-обучение включено и накопилось ≥N новых финализированных разметок — запустить."""
+    if not training_enabled():
+        return False
     try:
         from services.settings_service import get_training
         from services.dataset_service import finalized_labels, load_operator_labels

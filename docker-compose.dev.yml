@@ -1,17 +1,9 @@
-# override для разработки без NVIDIA GPU (OCR через ollama на хосте)
-# ollama должен быть запущен на хосте (http://localhost:11434)
-
+# Dev-запуск без GPU: инференс выполняется через платформенный LLM-шлюз.
 services:
   api:
     environment:
-      VLLM_URL: http://host.docker.internal:11434
-      VLLM_MODEL: qwen3-vl:8b
+      APP_ENV: development
+      LLM_GATEWAY_BASE_URL: ${LLM_GATEWAY_BASE_URL:-https://llmgate.delta.local:8443}
+      LLM_GATEWAY_MODEL: ${LLM_GATEWAY_MODEL:-qwen3.8-ocr}
       OCR_PROMPT_FILE: /app/prompts/form15_order_front_prompt.txt
       REQUIRE_API_KEY: "false"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    # в dev без NVIDIA снимаем GPU-reservation, иначе api не стартует
-    deploy:
-      resources:
-        reservations:
-          devices: !reset []

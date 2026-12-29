@@ -1,66 +1,7 @@
 services:
-  vllm:
-    build:
-      context: ./docker/vllm
-      args:
-        VLLM_IMAGE: ${VLLM_IMAGE:-vllm/vllm-openai:v0.11.0}
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8001:8000"
-    volumes:
-      - ${MODEL_HOST_DIR:-./models/Qwen3-VL-8B-Instruct}:/model:ro
-      - ./models:/adapters:ro
-      - ./config:/config:ro
-      - vllm_cache:/cache
-    environment:
-      CONFIG_PATH: /config/config.yaml
-      LORA_ADAPTER: ${LORA_ADAPTER:-}
-      # нагрузка: значения по умолчанию = прежние; для боевого GPU подбираются scripts/load_test.py
-      VLLM_MAX_NUM_SEQS: ${VLLM_MAX_NUM_SEQS:-1}
-      VLLM_MAX_MODEL_LEN: ${VLLM_MAX_MODEL_LEN:-10240}
-      VLLM_MAX_NUM_BATCHED_TOKENS: ${VLLM_MAX_NUM_BATCHED_TOKENS:-8192}
-      VLLM_GPU_MEMORY_UTILIZATION: ${VLLM_GPU_MEMORY_UTILIZATION:-0.90}
-      VLLM_QUANTIZATION: ${VLLM_QUANTIZATION:-}
-      VLLM_EXTRA_ARGS: ${VLLM_EXTRA_ARGS:-}
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 300s
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    profiles:
-      - gpu
-
-  # Единственное, что api нужно от Docker: найти контейнер vLLM и остановить/запустить/перезапустить его.
-  # Прокси пропускает только это (без create/exec/образов/томов), поэтому компрометация api не даёт root на хосте.
-  docker-proxy:
-    image: tecnativa/docker-socket-proxy:0.3.0
-    restart: unless-stopped
-    environment:
-      CONTAINERS: 1        # GET /containers/json — поиск контейнера vllm
-      ALLOW_START: 1
-      ALLOW_STOP: 1
-      ALLOW_RESTARTS: 1
-      POST: 0              # всё остальное на запись запрещено
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks:
-      - internal
-
   db:
     image: postgres:18.6
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:55432:5432"
     volumes:
       - postgres_data_18:/var/lib/postgresql
       - ./docker/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -85,46 +26,40 @@ services:
     volumes:
       - ./config:/app/config
       - ./stage1_demo/prompts:/app/prompts:ro
-      - ./stage1_demo/acts_train:/app/acts_train:ro
-      - ./stage1_demo/acts_form15_back:/app/acts_form15_back:ro
       - ./stage1_demo/labels:/app/labels:rw
       - ./stage1_demo/labels_back:/app/labels_back:rw
       - ./stage1_demo/dataset:/app/dataset:rw
       - ./static/acts:/app/static/acts
-      - ./scripts:/app/scripts:ro
-      - ./models:/app/models:rw
-      - ${BASE_MODEL_HOST_DIR:-./models/Qwen3-VL-8B-Instruct}:/app/models_base/Qwen3-VL-8B:ro
     environment:
       DATABASE_URL: postgresql://acts:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db/acts
-      # управление vLLM вокруг обучения — через прокси с урезанными правами, а не прямой docker.sock
-      DOCKER_HOST: tcp://docker-proxy:2375
-      VLLM_URL: http://vllm:8000
+      LLM_GATEWAY_BASE_URL: ${LLM_GATEWAY_BASE_URL:-https://llmgate.delta.local:8443}
+      LLM_GATEWAY_MODEL: ${LLM_GATEWAY_MODEL:-qwen3.8-ocr}
+      LLM_GATEWAY_API_KEY: ${LLM_GATEWAY_API_KEY:-}
+      LLM_GATEWAY_CA_CERT: ${LLM_GATEWAY_CA_CERT:-}
+      TRAINING_ENABLED: "false"
       CORS_ORIGINS: ${CORS_ORIGINS:-}
-      FINETUNE_SCRIPT: /app/scripts/finetune_stage1_form15.sh
-      FINETUNE_LOG_DIR: /app/dataset/training_logs
-      FINETUNE_MODEL_DIR: /app/models
-      LLAMA_FACTORY_DIR: /opt/LLaMA-Factory
-      FINETUNE_BASE_MODEL: /app/models_base/Qwen3-VL-8B
       OCR_PROMPT_FILE: /app/prompts/form15_order_front_prompt.txt
       OCR_MAX_IMAGE_SIDE: "1600"
       OCR_OPENAI_MAX_TOKENS: "1500"
       OCR_REGION_MAX_TOKENS: "700"
       OCR_REGION_PASSES: "true"
-      # одновременных вызовов модели на процесс API; не больше VLLM_MAX_NUM_SEQS
       OCR_MAX_INFLIGHT: ${OCR_MAX_INFLIGHT:-1}
-      # чтение бланка без справочника: full+zones (как раньше), zones или full
       OCR_BLIND_MODE: ${OCR_BLIND_MODE:-full+zones}
-      # срок хранения, дней; 0 — не удалять (см. docs/security_overview.md)
+      # сроки хранения, дней; 0 — не удалять (см. docs/security_overview.md)
       RETENTION_PHOTO_DAYS: ${RETENTION_PHOTO_DAYS:-0}
-      RETENTION_RECORD_DAYS: ${RETENTION_RECORD_DAYS:-0}
+      RETENTION_V1_RECORD_DAYS: ${RETENTION_V1_RECORD_DAYS-}
+      RETENTION_V2_RECORD_DAYS: ${RETENTION_V2_RECORD_DAYS-}
+      RETENTION_V2_REVISION_DAYS: ${RETENTION_V2_REVISION_DAYS-}
+      RETENTION_WEBHOOK_DAYS: ${RETENTION_WEBHOOK_DAYS-}
       RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-0}
+      RETENTION_RECORD_DAYS: ${RETENTION_RECORD_DAYS:-0}
       APP_ENV: ${APP_ENV:-production}
       API_KEY: ${API_KEY:-}
       REQUIRE_API_KEY: ${REQUIRE_API_KEY:-true}
       API_V2_MAX_PAGES: ${API_V2_MAX_PAGES:-10}
       API_V2_MAX_TOTAL_MB: ${API_V2_MAX_TOTAL_MB:-100}
       API_V2_QUEUE_LIMIT: ${API_V2_QUEUE_LIMIT:-1000}
-      API_V2_RESULT_TTL_HOURS: ${API_V2_RESULT_TTL_HOURS:-48}
+      API_V2_RESULT_TTL_MONTHS: ${API_V2_RESULT_TTL_MONTHS:-3}
       API_V2_WAIT_TIMEOUT: ${API_V2_WAIT_TIMEOUT:-100}
       API_V2_REQUIRE_BACK: ${API_V2_REQUIRE_BACK:-false}
       API_V2_WORKER_CONCURRENCY: ${API_V2_WORKER_CONCURRENCY:-2}
@@ -137,13 +72,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
     networks:
       - internal
     healthcheck:
@@ -152,6 +80,23 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    expose:
+      - "8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
 
   nginx:
     build: ./docker/nginx
@@ -168,7 +113,10 @@ services:
       - nginx_certs:/etc/nginx/certs-auto
       - ./web:/usr/share/nginx/html:ro
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     networks:
       - internal
     healthcheck:
@@ -178,26 +126,9 @@ services:
       retries: 3
       start_period: 5s
 
-  frontend:
-    build: ./frontend
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:8080"
-    depends_on:
-      - api
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 5s
-
 volumes:
   postgres_data_18:
   nginx_certs:
-  vllm_cache:
 
 networks:
   internal:

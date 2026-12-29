@@ -1,6 +1,6 @@
 # Карта документов проекта
 
-Актуализировано 08.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
+Актуализировано 29.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
 
 ## Входные точки (корень проекта)
 
@@ -15,6 +15,7 @@
 | Документ | Назначение |
 | --- | --- |
 | [../AGENTS.md](../AGENTS.md) | Обязательные правила работы агентов, границы изменений, данные и Git |
+| [admin-first-start.md](admin-first-start.md) | Самодостаточная инструкция для Windows VDI и Git Bash. Перенос GitHub Release, OpenAPI, API через LiteLLM и два отчёта |
 | [implementation-plan.md](implementation-plan.md) | Основной план реализации и ввода сервиса OCR по карточкам |
 | [plan-process.md](plan-process.md) | Формат плана и карточек, статусы, зависимости, время, расщепление и evidence |
 | [plan-testing.md](plan-testing.md) | Контуры и обязательные проверки по типу изменения |
@@ -24,20 +25,24 @@
 
 | Документ | Назначение |
 | --- | --- |
-| [Требования MVP — сверка актов.docx](Требования%20MVP%20—%20сверка%20актов.docx) | Требования к MVP по итогам встречи 08.10.2026: критичные поля, сценарий, пилот |
-| [План доработки Октябрь.docx](План%20доработки%20Октябрь.docx) | План внедрения сверки V2-guard: этапы 1–5, вопросы к Стройбату, критерии включения |
+| [Требования MVP — сверка актов.docx](ft/Требования%20MVP%20—%20сверка%20актов.docx) | Требования к MVP по итогам встречи 08.10.2026: критичные поля, сценарий, пилот |
+| [План доработки Октябрь.docx](ft/План%20доработки%20Октябрь.docx) | План внедрения сверки V2-guard: этапы 1–5, вопросы к Стройбату, критерии включения |
 
 ## Эксплуатация и интеграция приложения (docs/)
 
 | Документ | Для кого |
 | --- | --- |
 | [technical_manual.md](technical_manual.md) | IT: установка, запуск, обновление, бэкап, логи, обучение |
+| [release.md](release.md) | IT: повторяемый AMD64-выпуск, SBOM/Trivy, проверка и офлайн-установка |
+| [lifecycle.md](lifecycle.md) | IT: постоянное хранилище, повторная установка, обновление, backup и совместимый откат |
+| [backup_restore.md](backup_restore.md) | IT: ежедневные проверенные копии, восстановление, ротация и сроки хранения |
+| [infrastructure_request.md](infrastructure_request.md) | IT/ИБ: запрос ВМ, DNS/TLS, сети, реестров, ключа OCR и резервного хранилища |
 | [project_overview.md](project_overview.md) | Все: описание проекта и папок |
 | [beginner_manual.md](beginner_manual.md) | Операторы без технических знаний |
 | [security_overview.md](security_overview.md) | ИБ: компоненты, порты, потоки данных, ПДн, секреты, остаточные риски |
 | [pre_audit_checklist.md](pre_audit_checklist.md) | IT: что проверить перед аудитом и деплоем |
 | [disaster_recovery.md](disaster_recovery.md) | IT: восстановление после сбоя |
-| [gpu_server_check.md](gpu_server_check.md) | IT: проверка на GPU-сервере |
+| [gpu_server_check.md](gpu_server_check.md) | IT: проверка прежнего GPU-стенда `legacy-gpu` |
 | [model_switching.md](archive/model_switching.md) | ⚠️ В архиве: действует только для текущего стенда Qwen3-VL |
 | ~~mac_setup.md~~ | ⚠️ В архиве: dev-режим на малой модели выведен, см. [architecture.md](architecture.md) §6.3 |
 | [known_issues.md](known_issues.md) | Все: известные ограничения и риски |
@@ -45,7 +50,7 @@
 | [stroybat_api_contract.md](stroybat_api_contract.md) | Прежний синхронный API `/process-act`: одно фото лицевой стороны |
 | [stroybat_api_contract_v2.md](stroybat_api_contract_v2.md) | ⭐ Целевой API `/v2`: независимые фотографии, очередь, опрос, замена, сверка, отчётность и webhook |
 | [stroybat_api_v2.openapi.yaml](stroybat_api_v2.openapi.yaml) | Машиночитаемая спецификация OpenAPI 3.1; целевые endpoint просмотра `/v2/docs` и `/v2/openapi.json` |
-| [api_contract_changes.md](api_contract_changes.md) | Проектные решения и перечень изменений `/v2` относительно прежнего API |
+| [api_contract_changes.md](api_contract_changes.md) | История проектных решений, различия `/v1` и `/v2`, фактический baseline и ссылки на нормативный контракт |
 | `stroybat_api_methods_review.docx` | Разбор методов API Стройбата (05.10) |
 
 ## Архитектура

@@ -1,29 +1,34 @@
 #!/bin/bash
-# Полный перезапуск всех сервисов проекта act_processor_docs_emb.
-# Останавливает и удаляет контейнеры, затем поднимает заново.
-# Использование:
-#   ./scripts/restart.sh           # перезапуск на существующих образах
-#   ./scripts/restart.sh --build   # пересобрать образы api/frontend перед запуском
-#   ./scripts/restart.sh --no-gpu  # не поднимать vllm (если нет GPU)
+# Полный перезапуск сервисов. По умолчанию — целевой CPU-only runtime.
+#   ./scripts/restart.sh [--build] [--no-gpu]
+#   ./scripts/restart.sh --gpu [--build]  # прежний GPU-стенд
 set -e
 
 cd "$(dirname "$0")/.."
 
-BUILD=""
-PROFILE_GPU=1
+BUILD=()
+LEGACY=0
 for arg in "$@"; do
   case "$arg" in
-    --build) BUILD="--build" ;;
-    --no-gpu) PROFILE_GPU=0 ;;
+    --build) BUILD=(--build) ;;
+    --gpu) LEGACY=1 ;;
+    --no-gpu) LEGACY=0 ;;
+    *) echo "Unknown option: $arg" >&2; exit 64 ;;
   esac
 done
 
-echo "==> Stopping all services"
-if [ "$PROFILE_GPU" -eq 1 ]; then
-  docker compose --profile gpu down
-else
-  docker compose down
+COMPOSE=(docker compose)
+START_ARGS=()
+if [ "$LEGACY" -eq 1 ]; then
+  COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu)
+  START_ARGS=(--gpu)
+fi
+if [ "${#BUILD[@]}" -gt 0 ]; then
+  START_ARGS+=(--build)
 fi
 
+echo "==> Stopping services"
+"${COMPOSE[@]}" down
+
 echo "==> Starting services"
-./scripts/start.sh $BUILD $( [ "$PROFILE_GPU" -eq 0 ] && echo "--no-gpu" )
+./scripts/start.sh "${START_ARGS[@]}"

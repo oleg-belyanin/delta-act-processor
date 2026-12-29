@@ -1,23 +1,30 @@
 #!/bin/bash
-# Остановка всех сервисов проекта act_processor_docs_emb.
-# Использование:
-#   ./scripts/stop.sh         # остановить контейнеры (данные остаются)
-#   ./scripts/stop.sh --down  # дополнительно удалить контейнеры (сети/тома не трогаются)
-#   ./scripts/stop.sh --volumes  # !!! полностью удалить и том Postgres (данные БД)
+#   ./scripts/stop.sh [--gpu]  # остановить контейнеры, данные остаются
+#   ./scripts/stop.sh --down [--gpu]  # дополнительно удалить контейнеры
+#   ./scripts/stop.sh --volumes [--gpu]  # удалить также тома PostgreSQL
 set -e
 
 cd "$(dirname "$0")/.."
 
 DOWN="stop"
-VOLUMES=""
+VOLUMES=()
+LEGACY=0
 for arg in "$@"; do
   case "$arg" in
     --down) DOWN="down" ;;
-    --volumes) DOWN="down"; VOLUMES="-v" ;;
+    --volumes) DOWN="down"; VOLUMES=(-v) ;;
+    --gpu) LEGACY=1 ;;
+    --no-gpu) LEGACY=0 ;;
+    *) echo "Unknown option: $arg" >&2; exit 64 ;;
   esac
 done
 
-echo "==> Stopping services (vllm + db + api + frontend + nginx)"
-docker compose --profile gpu $DOWN $VOLUMES
+COMPOSE=(docker compose)
+if [ "$LEGACY" -eq 1 ]; then
+  COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu)
+fi
+
+echo "==> Stopping services"
+"${COMPOSE[@]}" "$DOWN" "${VOLUMES[@]}"
 
 echo "==> Done."

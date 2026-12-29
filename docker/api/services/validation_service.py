@@ -50,6 +50,7 @@ def validate(
     stroybat_data: Optional[dict[str, Any]] = None,
     confidence_threshold: float = 0.0,
     verification: Optional[dict[str, Any]] = None,
+    status_by_severity: bool = False,
 ) -> ValidationResult:
     if not recognized:
         return ValidationResult(
@@ -66,7 +67,7 @@ def validate(
     correction_issues = _required_field_issues(recognized, act_type)
     correction_issues.extend(issue for issue in comparison_issues if issue["severity"] in {"warning", "error"})
     correction_issues.extend(_ocr_field_issues(recognized))
-    correction_issues.extend(table_issues(recognized))
+    correction_issues.extend(table_issues(recognized, verification))
     if confidence_threshold > 0 and confidence < confidence_threshold:
         correction_issues.append({
             "field": None,
@@ -79,16 +80,20 @@ def validate(
     correction_issues = _dedupe_by_field(correction_issues)
 
     if correction_issues:
-        status = "PENDING_REVIEW" if manual_review_enabled else "REJECTED"
-        message = "Акт ожидает ручной проверки" if manual_review_enabled else "Проверьте распознанные данные и исправьте акт"
+        if status_by_severity:
+            status = "REJECTED" if any(issue.get("severity") == "error" for issue in correction_issues) else "PENDING_REVIEW"
+        else:
+            status = "PENDING_REVIEW" if manual_review_enabled else "REJECTED"
+        pending = status == "PENDING_REVIEW"
+        message = "Акт ожидает ручной проверки" if pending else "Проверьте распознанные данные и исправьте акт"
         texts = [issue["message"] for issue in correction_issues]
         return ValidationResult(
             status=status,
             message=message,
             confidence=confidence,
             recognized_data=recognized,
-            validation_warnings=texts if manual_review_enabled else [],
-            rejection_reasons=[] if manual_review_enabled else texts,
+            validation_warnings=texts if pending else [],
+            rejection_reasons=[] if pending else texts,
             comparison_issues=comparison_issues,
             correction_issues=correction_issues,
             verification=verification,
@@ -132,10 +137,13 @@ def same_act_number(submitted: Any, recognized: Any) -> bool:
     return not (sub_prefix and rec_prefix and sub_prefix != rec_prefix)
 
 
-def table_issues(recognized: dict) -> list[dict[str, Any]]:
+def table_issues(recognized: dict, verification: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
     """Бланк сам себя проверяет: сумма строк против «Итого» и цена × количество против суммы строки.
     Значения не исправляются — расхождение бывает и ошибкой чтения, и ошибкой заполнения бланка."""
     checks = table_checks(recognized, AMOUNT_TOLERANCE_RUB)
+    included_rows = {issue.get("row") + 1 for issue in (verification or {}).get("issues") or []
+                     if issue.get("reason") == "tm_included" and issue.get("row") is not None}
+    checks["rows_bad"] = [row for row in checks["rows_bad"] if row not in included_rows]
     issues = []
     if checks["total_check"] == "mismatch":
         issues.append({
@@ -198,7 +206,8 @@ def _dedupe_by_field(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen = set()
     result = []
     for issue in issues:
-        key = (issue.get("field"), issue.get("reason"))
+        key = (issue.get("field"), issue.get("reason"), issue.get("page_number"),
+               issue.get("source_photo_id"), issue.get("side"))
         if key in seen:
             continue
         seen.add(key)
@@ -219,5 +228,8 @@ def _ocr_field_issues(recognized: dict) -> list[dict[str, Any]]:
             "message": issue.get("message") or "Поле требует проверки",
             "recognized_value": issue.get("observed_fragment"),
             "expected_value": None,
+            "page_number": issue.get("page_number"),
+            "source_photo_id": issue.get("source_photo_id"),
+            "side": issue.get("side"),
         })
     return result

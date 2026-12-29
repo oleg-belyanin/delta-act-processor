@@ -21,13 +21,13 @@ test -f "$MODEL_DIR/config.json" || { echo "config.json not found in $MODEL_DIR"
 find "$MODEL_DIR" -maxdepth 2 \( -name "*.safetensors" -o -name "*.bin" \) -print -quit | grep -q . || { echo "Model weights not found in $MODEL_DIR" >&2; exit 66; }
 
 echo "== Compose config =="
-docker compose config >/dev/null
+docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu config >/dev/null
 
 echo "== Build =="
-docker compose build api frontend vllm
+docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu build api frontend vllm
 
 echo "== Start =="
-docker compose --profile gpu up -d db vllm api frontend nginx
+docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu up -d db vllm api frontend nginx
 
 echo "== Containers =="
 docker compose ps

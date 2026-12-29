@@ -1,0 +1,16 @@
+services:
+  db:
+    image: act-processor-postgres:${VERSION:?Set VERSION from the release manifest}
+    pull_policy: never
+
+  api:
+    image: act-processor-api:${VERSION:?Set VERSION from the release manifest}
+    pull_policy: never
+
+  frontend:
+    image: act-processor-frontend:${VERSION:?Set VERSION from the release manifest}
+    pull_policy: never
+
+  nginx:
+    image: act-processor-nginx:${VERSION:?Set VERSION from the release manifest}
+    pull_policy: never

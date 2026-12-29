@@ -100,16 +100,16 @@
 
 Архив передачи содержит исходники и тестовые данные, но не установленные библиотеки, виртуальные окружения, кэши или сборку frontend. Память `.serena/memories/` сохраняется; `.serena/claude_tmp/` и `.serena/cache/` не передаются. Также исключены `.env`, `.git` и прежние веса из `models/`; ссылки на веса владелец дает отдельно. Исходная рабочая папка при упаковке не очищается.
 
-- Docker: зависимости устанавливаются при сборке по `docker/api/Dockerfile` и `frontend/Dockerfile`. Нужны Docker Compose, сеть и достаточно места. Образ API содержит прежний стек обучения Qwen3-VL/LLaMA-Factory — для Qwen3.8 требуется миграция пинов (transformers ≥ 5.8.0, свежий LLaMA-Factory), подтверждённый стек — [docs/architecture.md](docs/architecture.md) §6.2/§6.4.
+- Docker: зависимости устанавливаются при сборке по `docker/api/Dockerfile` и `frontend/Dockerfile`. Нужны Docker Compose, сеть и достаточно места. Основной образ API — CPU-only; прежний стек Qwen3-VL/LLaMA-Factory сохранён только в `Dockerfile.legacy-gpu` и `docker-compose.legacy-gpu.yml`. Для Qwen3.8 требуется миграция обучения по [архитектуре](docs/architecture.md) §6.2/§6.4.
 - Локальный frontend: в `frontend/` выполнить `npm ci`, затем `npm run build` или `npm run dev`. Версия Node в Dockerfile — 22.
-- Локальный backend: создать отдельное окружение, например `python3.12 -m venv .venv`, затем `.venv/bin/python -m pip install -r docker/api/requirements.txt`. Для тестов использовать `.venv/bin/python -m pytest docker/api/tests/`. Этот requirements-файл описывает API, а не весь стек GPU-обучения; дополнительные зависимости обучения заданы в Dockerfile.
+- Локальный backend: создать отдельное окружение, например `python3.12 -m venv .venv`, затем `.venv/bin/python -m pip install -r docker/api/requirements.txt`. Для тестов использовать `.venv/bin/python -m pytest docker/api/tests/`. Этот requirements-файл описывает API, а не стек GPU-обучения; дополнительные зависимости прежнего обучения заданы в `Dockerfile.legacy-gpu`.
 - Локальные dev-режимы на малой модели (Ollama/MLX 8-бит) выведены: инференс — через платформенный шлюз (dev-ключ), см. [docs/architecture.md](docs/architecture.md) §6.3. Историческая инструкция — [docs/archive/mac_setup.md](docs/archive/mac_setup.md).
 
 Перед запуском создать собственный `.env` по `.env.example`; `python3 scripts/generate_secrets.py` печатает новые значения, которые нужно перенести в `.env`. Выбрать и настроить модель/сервер. Для запуска прежней конфигурации потребуются соответствующие веса.
 
-- GPU: базовый `docker-compose.yml` с профилем `gpu`; production-ограничения — `docker-compose.prod.yml`.
-- Приложение без GPU + платформенный шлюз (dev-ключ): `docker-compose.dev.yml` (блок с Ollama не используется); см. [docs/architecture.md](docs/architecture.md) §6.3.
-- По текущему Compose внешний nginx: HTTPS 443, HTTP 80; порты переопределяются окружением. Сервис vLLM внутри сети: `vllm:8000`, на хосте по умолчанию `127.0.0.1:8001`. Старые упоминания `8088` не использовать как актуальный дефолт.
+- Основной CPU-only runtime: `docker-compose.yml`; production-ограничения — `docker-compose.prod.yml`, dev через платформенный шлюз — `docker-compose.dev.yml`, Mac — `docker-compose.mac.yml`.
+- Прежний GPU-стенд: `docker-compose.legacy-gpu.yml` с обязательным профилем `legacy-gpu`; ему нужны локальные веса Qwen3-VL и NVIDIA.
+- По текущему Compose внешний nginx: HTTPS 443, HTTP 80; порты переопределяются окружением. API, frontend и PostgreSQL доступны только во внутренней сети. В прежнем стенде vLLM использует `vllm:8000` и `127.0.0.1:8001` на хосте.
 - Часть настроек читается из YAML и может перекрывать env. Для конкретного параметра смотреть `settings_service.py` и место использования, а не предполагать единый порядок приоритетов.
 
 Из корня, в подготовленном Python-окружении с зависимостями:

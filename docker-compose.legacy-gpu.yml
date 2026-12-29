@@ -1,0 +1,95 @@
+# Прежний стенд Qwen3-VL-8B и обучение. Запускать только с --profile legacy-gpu.
+# Целевой CPU-only runtime этот файл не использует.
+services:
+  vllm:
+    build:
+      context: ./docker/vllm
+      args:
+        VLLM_IMAGE: ${VLLM_IMAGE:-vllm/vllm-openai:v0.11.0}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ${MODEL_HOST_DIR:-./models/Qwen3-VL-8B-Instruct}:/model:ro
+      - ./models:/adapters:ro
+      - ./config:/config:ro
+      - vllm_cache:/cache
+    environment:
+      CONFIG_PATH: /config/config.yaml
+      LORA_ADAPTER: ${LORA_ADAPTER:-}
+      VLLM_MAX_NUM_SEQS: ${VLLM_MAX_NUM_SEQS:-1}
+      VLLM_MAX_MODEL_LEN: ${VLLM_MAX_MODEL_LEN:-10240}
+      VLLM_MAX_NUM_BATCHED_TOKENS: ${VLLM_MAX_NUM_BATCHED_TOKENS:-8192}
+      VLLM_GPU_MEMORY_UTILIZATION: ${VLLM_GPU_MEMORY_UTILIZATION:-0.90}
+      VLLM_QUANTIZATION: ${VLLM_QUANTIZATION:-}
+      VLLM_EXTRA_ARGS: ${VLLM_EXTRA_ARGS:-}
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - legacy-gpu
+
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - internal
+    profiles:
+      - legacy-gpu
+
+  api:
+    build:
+      context: ./docker/api
+      dockerfile: Dockerfile.legacy-gpu
+    volumes:
+      - ./stage1_demo/acts_train:/app/acts_train:ro
+      - ./stage1_demo/acts_form15_back:/app/acts_form15_back:ro
+      - ./scripts:/app/scripts:ro
+      - ./models:/app/models:rw
+      - ${BASE_MODEL_HOST_DIR:-./models/Qwen3-VL-8B-Instruct}:/app/models_base/Qwen3-VL-8B:ro
+    environment:
+      LLM_GATEWAY_BASE_URL: ""
+      VLLM_URL: http://vllm:8000
+      VLLM_MODEL: qwen3-vl
+      DOCKER_HOST: tcp://docker-proxy:2375
+      TRAINING_ENABLED: "true"
+      FINETUNE_SCRIPT: /app/scripts/finetune_stage1_form15.sh
+      FINETUNE_LOG_DIR: /app/dataset/training_logs
+      FINETUNE_MODEL_DIR: /app/models
+      LLAMA_FACTORY_DIR: /opt/LLaMA-Factory
+      FINETUNE_BASE_MODEL: /app/models_base/Qwen3-VL-8B
+    depends_on:
+      docker-proxy:
+        condition: service_started
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - legacy-gpu
+
+volumes:
+  vllm_cache:

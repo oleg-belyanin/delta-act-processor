@@ -1,0 +1,78 @@
+services:
+  db:
+    container_name: ${ACT_E2E_DOCKER_PREFIX}-db
+
+  api:
+    container_name: ${ACT_E2E_DOCKER_PREFIX}-api
+    volumes:
+      - api_config:/app/config
+      - api_labels:/app/labels
+      - api_labels_back:/app/labels_back
+      - api_dataset:/app/dataset
+      - api_static:/app/static/acts
+      - ${ACT_E2E_CA_DIR:?Set ACT_E2E_CA_DIR}:/etc/act-e2e-ca:ro
+    environment:
+      LLM_GATEWAY_BASE_URL: https://gateway-stub:8000
+      LLM_GATEWAY_MODEL: qwen3.8-ocr
+      LLM_GATEWAY_API_KEY: ${LLM_GATEWAY_API_KEY:?Set synthetic LLM_GATEWAY_API_KEY}
+      LLM_GATEWAY_CA_CERT: /etc/act-e2e-ca/ca.crt
+      STROYBAT_WEBHOOK_URL: http://gateway-stub:8001/hook
+      STROYBAT_WEBHOOK_SECRET: ${STROYBAT_WEBHOOK_SECRET:?Set synthetic STROYBAT_WEBHOOK_SECRET}
+      API_V2_REQUIRE_BACK: "true"
+      API_V2_QUEUE_LIMIT: "1"
+      API_V2_MAX_TOTAL_MB: "25"
+      API_V2_RESULT_TTL_MONTHS: "3"
+      API_V2_WORKER_CONCURRENCY: "1"
+      VERIFY_MODE: on
+      RETENTION_PHOTO_DAYS: "1"
+      RETENTION_V1_RECORD_DAYS: "1"
+      RETENTION_V2_RECORD_DAYS: "1"
+      RETENTION_V2_REVISION_DAYS: "1"
+      RETENTION_WEBHOOK_DAYS: "1"
+      RETENTION_AUDIT_DAYS: "1"
+
+  frontend:
+    container_name: ${ACT_E2E_DOCKER_PREFIX}-frontend
+
+  nginx:
+    container_name: ${ACT_E2E_DOCKER_PREFIX}-nginx
+    networks:
+      - internal
+      - edge
+    volumes:
+      - ${ACT_E2E_TLS_DIR:?Set ACT_E2E_TLS_DIR}:/etc/nginx/certs-enterprise:ro
+
+  gateway-stub:
+    image: ${ACT_E2E_API_IMAGE:?Set ACT_E2E_API_IMAGE}
+    container_name: ${ACT_E2E_DOCKER_PREFIX}-gateway
+    command: ["python", "/app/scripts/e2e_v2_regression.py", "--serve-stub", "--port", "8000"]
+    environment:
+      STUB_LLM_API_KEY: ${LLM_GATEWAY_API_KEY}
+      STUB_EXPECT_MODEL: qwen3.8-ocr
+      STUB_WEBHOOK_SECRET: ${STROYBAT_WEBHOOK_SECRET}
+      STUB_WEBHOOK_HTTP_PORT: "8001"
+      STUB_TLS_CERT: /tls/server.crt
+      STUB_TLS_KEY: /tls/server.key
+    volumes:
+      - ./scripts/e2e_v2_regression.py:/app/scripts/e2e_v2_regression.py:ro
+      - ${ACT_E2E_TLS_DIR}:/tls:ro
+    ports:
+      - "127.0.0.1:${ACT_E2E_GATEWAY_PORT:-18444}:8000"
+    expose:
+      - "8001"
+    networks:
+      - internal
+      - edge
+
+volumes:
+  api_config:
+  api_labels:
+  api_labels_back:
+  api_dataset:
+  api_static:
+
+networks:
+  internal:
+    internal: true
+  edge:
+    driver: bridge

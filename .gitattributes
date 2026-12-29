@@ -25,3 +25,6 @@ entrypoint.sh text eol=lf
 *.pdf       binary
 *.docx      binary
 *.ttf       binary
+
+# Фиксированный артефакт RapiDoc проверяется по SHA-256 без преобразования Git.
+/docker/api/rapidoc/rapidoc-*.min.js binary

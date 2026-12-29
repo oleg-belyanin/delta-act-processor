@@ -118,6 +118,26 @@ def test_recognize_keeps_quality_issues_out_of_field_issues(monkeypatch):
     assert data["image_quality_issues"] == quality
 
 
+def test_page_recognition_exposes_heading_only_to_v2(monkeypatch):
+    from services import ocr_service
+
+    async def fake_once(*args, **kwargs):
+        return {"act_number": "83-1", "document_heading": "ЗАКАЗ-НАРЯД №", "field_issues": []}
+
+    monkeypatch.setattr(ocr_service, "_prepare_sheet", lambda path: (path, False, {}))
+    monkeypatch.setattr(ocr_service, "_encode_image", lambda *a, **k: "")
+    monkeypatch.setattr(ocr_service, "assess_image_quality", lambda path, report=None: [])
+    monkeypatch.setattr(ocr_service, "_recognize_once", fake_once)
+    monkeypatch.setattr(ocr_service, "_region_passes_enabled", lambda: False)
+    monkeypatch.setattr(ocr_service, "_get_prompt", lambda act_type=None: "prompt")
+
+    v1, _ = asyncio.run(ocr_service.recognize("photo.jpg"))
+    page, _, _ = asyncio.run(ocr_service.recognize_page("photo.jpg", None, None, "front"))
+
+    assert "document_heading" not in v1
+    assert page["document_heading"] == "ЗАКАЗ-НАРЯД №"
+
+
 def test_merge_region_counts_agreement_for_confidence():
     from services.ocr_service import _merge_region
 

@@ -2,11 +2,10 @@
 
 ## Если сервер выключился или перезагрузился
 
-1. Подключиться к серверу.
-2. Перейти в папку проекта.
-3. Проверить контейнеры: `docker compose ps`.
-4. Запустить систему: `docker compose --profile gpu up -d`.
-5. Проверить сайт и healthcheck: `curl -k https://localhost/health`.
+1. Подключиться к серверу и перейти в `/srv/act-processor/current`.
+2. Проверить контейнеры стабильного проекта: `docker compose ps` с набором файлов из [регламента жизненного цикла](lifecycle.md).
+3. Запустить основной CPU-only runtime без внешней сети: `docker compose up -d --no-build --pull never`. Прежний GPU-стенд запускается только явным `docker-compose.legacy-gpu.yml --profile legacy-gpu`.
+4. Проверить `/health` через HTTPS с системным доверенным CA. Для изолированного стенда используется `ACT_RELEASE_TLS_CA`; отключение проверки TLS не применяется.
 
 ## Если не работает сайт
 
@@ -17,33 +16,32 @@
 
 ## Если не работает распознавание
 
-1. Проверить GPU: `nvidia-smi`.
-2. Проверить vLLM: `docker compose logs vllm`.
-3. Проверить наличие модели: `ls -la models/Qwen3-VL-8B-Instruct`.
-4. Перезапустить vLLM: `docker compose restart vllm`.
+1. Проверить логи API и доступность `llmgate.delta.local:8443`, доверенный CA и права ключа OCR.
+2. Проверить состояние модели и маршрута у владельца LLM-платформы; прямой GPU-маршрут не использовать.
+3. Для прежнего GPU-стенда дополнительно проверить `nvidia-smi`, `MODEL_HOST_DIR` и логи `vllm` через `docker-compose.legacy-gpu.yml --profile legacy-gpu`.
 
-## Если повреждена база данных
+## Если повреждена база данных или файлы
 
-1. Остановить систему: `docker compose down`.
-2. Запустить только БД: `docker compose up -d db`.
-3. Восстановить дамп: `docker compose exec -T db psql -U acts acts < backup_acts.sql`.
-4. Запустить систему: `docker compose --profile gpu up -d`.
+1. Зафиксировать время отказа и остановить writers рабочей установки через `docker compose stop`; не удалять рабочий том и не выполнять `down -v`.
+2. Сохранить повреждённое состояние отдельно для анализа. Не изменять выбранную резервную копию.
+3. Выбрать последнюю полностью проверенную копию и повторно проверить её:
 
-## Что нужно регулярно копировать
+   ```bash
+   python3 /srv/act-processor/current/scripts/release_backup.py verify \
+     --backup /srv/act-processor/backups/daily-<UTC>-<VERSION>
+   ```
 
-- дамп PostgreSQL;
-- папку `static/acts`;
-- папки `stage1_demo/labels` и `stage1_demo/dataset`;
-- папку `models`;
-- файл `.env`;
-- папку `config`.
+4. Восстановить БД, файлы, настройки, сертификаты и секреты в новый пустой каталог по [регламенту backup/restore](backup_restore.md#3-восстановление-в-пустой-одноразовый-стек). Исходная установка остаётся остановленной, чтобы порты и получатели webhook не использовались двумя экземплярами одновременно.
+5. Проверить строгий HTTPS health, вход администратора, число заданий/страниц/ревизий, хеши файлов и сохранённое тестовое задание. Идемпотентный повтор задания не должен вызывать модель.
+6. Зафиксировать измеренные RTO/RPO. Только после успешной проверки переключить эксплуатационный вход на восстановленный экземпляр по согласованной процедуре; прежнее состояние удаляется отдельным решением владельца.
 
-## Минимальный набор команд для бэкапа
+Если копия содержит прежнюю схему, API применяет только добавочные миграции при запуске. Несовместимый откат схемы не выполняется вручную: выбирается совместимый выпуск и копия.
 
-```bash
-docker compose exec db pg_dump -U acts acts > backup_acts.sql
-tar -czf static_acts_backup.tar.gz static/acts
-tar -czf labels_dataset_backup.tar.gz stage1_demo/labels stage1_demo/dataset
-tar -czf models_backup.tar.gz models
-tar -czf config_backup.tar.gz .env config
-```
+## Что регулярно копируется
+
+- согласованный custom-format дамп PostgreSQL;
+- `shared/static/acts`;
+- `shared/stage1_demo/labels`, `labels_back` и `dataset`;
+- `shared/.env`, `shared/config` и `shared/certs`.
+
+Ежедневный systemd timer, атомарная публикация, SHA256SUMS и ротация описаны в [backup_restore.md](backup_restore.md). Для прежнего GPU-стенда веса `models` копируются его отдельным регламентом; в целевой CPU-only runtime они не входят. Все копии содержат чувствительные данные и передаются только в согласованное защищённое хранилище.

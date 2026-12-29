@@ -54,22 +54,26 @@ def _ocr_timeout() -> float:
 def _ocr_error_message(exc: Exception, url: str) -> str:
     raw = str(exc)
     if isinstance(exc, httpx.ConnectError):
-        return f"Нейросеть недоступна ({url}). Контейнер vLLM/Ollama не запущен или упал. Проверьте: docker compose ps vllm, docker compose logs vllm"
+        return f"LLM-шлюз или сервис нейросети недоступен ({url}). Проверьте сетевой маршрут и состояние модели."
     if isinstance(exc, httpx.RemoteProtocolError):
-        return f"Соединение с нейросетью ({url}) оборвано. vLLM мог аварийно завершиться. Проверьте docker compose logs vllm"
+        return f"Соединение с сервисом нейросети ({url}) оборвано. Повторите запрос после восстановления сервиса."
     if isinstance(exc, httpx.TimeoutException):
-        return f"Нейросеть ({url}) не ответила за отведённое время. Возможна перегрузка GPU или слишком сложное фото."
+        return f"Сервис нейросети ({url}) не ответил за отведённое время. Возможна перегрузка модели."
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
-        if code == 500:
-            return f"Нейросеть ({url}) вернула внутреннюю ошибку (500). Возможно, фото слишком большого разрешения или нехватка памяти GPU."
-        if code == 400:
-            return f"Нейросеть ({url}) отклонила запрос (400). Проверьте max_tokens и параметры модели в настройках."
-        if code == 503:
-            return f"Нейросеть ({url}) временно недоступна (503). Контейнер перезапускается."
+        if code == 401:
+            return f"LLM-шлюз отклонил ключ OCR (HTTP 401). Проверьте LLM_GATEWAY_API_KEY."
+        if code == 403:
+            return f"LLM-шлюз запретил доступ к модели (HTTP 403). Проверьте права ключа OCR."
         if code == 429:
-            return f"Нейросеть ({url}) перегружена (429). Слишком много одновременных запросов."
-        return f"Нейросеть ({url}) вернула ошибку HTTP {code}."
+            return f"LLM-шлюз ограничил частоту запросов (HTTP 429). Повторите запрос позже."
+        if code == 500:
+            return f"Сервис нейросети ({url}) вернул внутреннюю ошибку (HTTP 500)."
+        if code == 503:
+            return f"Сервис нейросети ({url}) временно недоступен (HTTP 503). Повторите запрос позже."
+        if code == 400:
+            return f"Сервис нейросети ({url}) отклонил запрос (HTTP 400). Проверьте max_tokens и параметры модели."
+        return f"Сервис нейросети ({url}) вернул ошибку HTTP {code}."
     if isinstance(exc, EmptyOCRResponse):
         return f"Нейросеть ({url}) вернула пустой ответ. Попробуйте ещё раз."
     if isinstance(exc, json.JSONDecodeError):
@@ -81,6 +85,8 @@ def _ocr_error_message(exc: Exception, url: str) -> str:
 
 VLLM_URL_ENV = os.getenv("VLLM_URL", "")
 MODEL_NAME_ENV = os.getenv("VLLM_MODEL", "")
+DEFAULT_LLM_GATEWAY_URL = "https://llmgate.delta.local:8443"
+DEFAULT_LLM_GATEWAY_MODEL = "qwen3.8-ocr"
 OCR_PROMPT_FILE = os.getenv("OCR_PROMPT_FILE")
 PROMPT_DIR = Path(os.getenv("OCR_PROMPT_DIR", "/app/prompts"))
 DEFAULT_PROMPT_NAME = form_schema.PROMPT_NAME
@@ -156,10 +162,27 @@ class EmptyOCRResponse(ValueError):
 
 
 def _endpoint_config() -> tuple[str, str]:
+    gateway_url = os.getenv("LLM_GATEWAY_BASE_URL", "").strip()
+    if gateway_url:
+        model = os.getenv("LLM_GATEWAY_MODEL", "").strip() or DEFAULT_LLM_GATEWAY_MODEL
+        return gateway_url.rstrip("/"), model
     settings = get_neural_settings()
-    url = settings.get("vllm_url") or VLLM_URL_ENV or "http://vllm:8000"
-    model = settings.get("model") or MODEL_NAME_ENV or "qwen3-vl"
-    return url, model
+    legacy_url = settings.get("vllm_url") or VLLM_URL_ENV
+    if legacy_url:
+        model = settings.get("model") or MODEL_NAME_ENV or "qwen3-vl"
+        return legacy_url, model
+    model = os.getenv("LLM_GATEWAY_MODEL", "").strip() or DEFAULT_LLM_GATEWAY_MODEL
+    return DEFAULT_LLM_GATEWAY_URL, model
+
+
+def _chat_completions_url(base_url: str) -> str:
+    base_url = base_url.rstrip("/")
+    suffix = "/chat/completions" if base_url.endswith("/v1") else "/v1/chat/completions"
+    return base_url + suffix
+
+
+def _tls_verify() -> bool | str:
+    return os.getenv("LLM_GATEWAY_CA_CERT", "").strip() or True
 
 
 def _get_prompt(act_type: str | None = None, side: str = "front") -> str:
@@ -418,12 +441,12 @@ async def recognize_with_reference(image_path: str, act_type: str | None, refere
 
 
 async def recognize_page(image_path: str, act_type: str | None, reference: dict | None,
-                         side: str) -> tuple[dict, float, Optional[dict]]:
-    return await _recognize(image_path, act_type, reference, side)
+                         side: str | None) -> tuple[dict, float, Optional[dict]]:
+    return await _recognize(image_path, act_type, reference, side, include_heading=True)
 
 
 async def _recognize(image_path: str, act_type: str | None, reference: dict | None,
-                     side: str = "front") -> tuple[dict, float, Optional[dict]]:
+                     side: str | None = "front", include_heading: bool = False) -> tuple[dict, float, Optional[dict]]:
     prompt = _get_prompt(act_type) if side == "front" else _get_prompt(act_type, side)
     hinted = None
     url, model = _endpoint_config()
@@ -502,6 +525,8 @@ async def _recognize(image_path: str, act_type: str | None, reference: dict | No
     else:
         result = postprocess(_postprocess(_normalize_keys(full)), act_type)
         confidence, details = estimate_confidence(result, cross_check)
+    if include_heading:
+        result["document_heading"] = full.get("document_heading")
     logger.info("Уверенность %s: %.2f %s", image_path, confidence, details)
     return result, confidence, hinted
 
@@ -536,6 +561,14 @@ def _verify_prompt(reference: dict, side: str = "front") -> str:
     return path.read_text(encoding="utf-8").replace("{{EXPECTED}}", json.dumps(reference, ensure_ascii=False, indent=2))
 
 
+def _is_retryable_ocr_error(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in {429, 500, 503}
+    if isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)):
+        return True
+    return isinstance(exc, (ValueError, KeyError, IndexError))
+
+
 async def _recognize_once(prompt: str, img_b64: str, image_path: str, url: str, model: str, provider: str, max_tokens: int) -> dict:
     attempts = _recognize_attempts()
     attempt_prompt = prompt
@@ -552,7 +585,7 @@ async def _recognize_once(prompt: str, img_b64: str, image_path: str, url: str, 
                 attempt_prompt = prompt + JSON_RETRY_SUFFIX
             msg = _ocr_error_message(exc, url)
             logger.warning("OCR attempt %d/%d failed for %s: %s", attempt + 1, attempts, image_path, msg)
-            if attempt + 1 >= attempts:
+            if attempt + 1 >= attempts or not _is_retryable_ocr_error(exc):
                 raise RuntimeError(msg) from exc
             delay = min(2 ** attempt, 8)
             if (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 500
@@ -676,9 +709,13 @@ async def _call_openai_compatible(prompt: str, img_b64: str, image_path: str, ur
         }],
         "max_tokens": max_tokens,
         "temperature": 0.0,
+        "stream": False,
+        "chat_template_kwargs": {"enable_thinking": False},
     }
-    async with httpx.AsyncClient(timeout=_ocr_timeout()) as client:
-        response = await client.post(f"{url}/v1/chat/completions", json=payload)
+    api_key = os.getenv("LLM_GATEWAY_API_KEY", "").strip()
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    async with httpx.AsyncClient(timeout=_ocr_timeout(), verify=_tls_verify()) as client:
+        response = await client.post(_chat_completions_url(url), json=payload, headers=headers)
         response.raise_for_status()
         data = response.json()
     _record_usage(data)

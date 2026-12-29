@@ -1,0 +1,12 @@
+services:
+  api:
+    volumes:
+      - ${ACT_INSTALL_ROOT}/shared/config:/app/config
+      - ${ACT_INSTALL_ROOT}/shared/stage1_demo/labels:/app/labels
+      - ${ACT_INSTALL_ROOT}/shared/stage1_demo/labels_back:/app/labels_back
+      - ${ACT_INSTALL_ROOT}/shared/stage1_demo/dataset:/app/dataset
+      - ${ACT_INSTALL_ROOT}/shared/static/acts:/app/static/acts
+
+  nginx:
+    volumes:
+      - ${ACT_INSTALL_ROOT}/shared/certs:/etc/nginx/certs-enterprise:ro

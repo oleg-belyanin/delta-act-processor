@@ -34,6 +34,7 @@
 12. executor_signature_present, customer_signature_present и terms_customer_signature_present = true, если в своём месте виден росчерк подписи; иначе false. stamp_present = true, если на этой стороне виден хотя бы один круглый оттиск печати; иначе false.
 13. Не проверяй бизнес-правила и совпадение с лицевой стороной. Это выполнит сервер после OCR.
 14. Если документ не похож на эту форму, верни act_type=null, form_kind=null и issue reason="wrong_document".
+15. document_heading — основной печатный заголовок страницы. Для оборота верни «АКТ О ПРИЕМКЕ ВЫПОЛНЕННЫХ РАБОТ», для лицевой стороны — «ЗАКАЗ-НАРЯД №». Переписывай только видимый заголовок; если он не читается, верни null и не выбирай значение по ожидаемой стороне.
 
 ДОПУСТИМЫЕ ЗНАЧЕНИЯ reason В field_issues
 
@@ -51,6 +52,7 @@
 
 {
   "schema_version": "form15_acceptance_back_v1",
+  "document_heading": null,
   "act_type": "service_acceptance",
   "form_kind": "acceptance_form15",
   "form_number": "15",
@@ -95,4 +97,4 @@
 
 Тогда верни ровно такой JSON:
 
-{"schema_version":"form15_acceptance_back_v1","act_type":"service_acceptance","form_kind":"acceptance_form15","form_number":"15","act_date":"01.08.2026","executor_org":"{{EX_EXECUTOR_ORG}}","client":"{{EX_CLIENT}}","passport_series":null,"passport_number":null,"order_number":"{{EX_ACT_NUMBER}}","order_date":"01.08.2026","contract_number":"{{EX_CONTRACT}}","contract_date":"03.09.2026","cost_rub":"сто шестьдесят","cost_kop":"00","defects_detected":false,"defects_text":null,"warranty":false,"executor_name":"{{EX_EXECUTOR}}","executor_signature_present":true,"customer_name":"{{EX_CUSTOMER_PERSON}}","customer_signature_present":true,"terms_contract_number":"{{EX_CONTRACT}}","terms_contract_date":"03.09.2026","terms_customer_name":"{{EX_CUSTOMER_PERSON}}","terms_customer_signature_present":true,"stamp_present":false,"field_issues":[]}
+{"schema_version":"form15_acceptance_back_v1","document_heading":"АКТ О ПРИЕМКЕ ВЫПОЛНЕННЫХ РАБОТ","act_type":"service_acceptance","form_kind":"acceptance_form15","form_number":"15","act_date":"01.08.2026","executor_org":"{{EX_EXECUTOR_ORG}}","client":"{{EX_CLIENT}}","passport_series":null,"passport_number":null,"order_number":"{{EX_ACT_NUMBER}}","order_date":"01.08.2026","contract_number":"{{EX_CONTRACT}}","contract_date":"03.09.2026","cost_rub":"сто шестьдесят","cost_kop":"00","defects_detected":false,"defects_text":null,"warranty":false,"executor_name":"{{EX_EXECUTOR}}","executor_signature_present":true,"customer_name":"{{EX_CUSTOMER_PERSON}}","customer_signature_present":true,"terms_contract_number":"{{EX_CONTRACT}}","terms_contract_date":"03.09.2026","terms_customer_name":"{{EX_CUSTOMER_PERSON}}","terms_customer_signature_present":true,"stamp_present":false,"field_issues":[]}

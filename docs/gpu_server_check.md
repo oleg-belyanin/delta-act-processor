@@ -1,4 +1,6 @@
-# Проверка на GPU-сервере
+# Проверка прежнего GPU-стенда
+
+Документ относится только к `docker-compose.legacy-gpu.yml` с профилем `legacy-gpu`; основной CPU-only runtime GPU не использует.
 
 ## Быстрая проверка
 
@@ -42,8 +44,8 @@ ls -la ${MODEL_HOST_DIR:-./models/Qwen3-VL-8B-Instruct}
 4. Собрать и запустить:
 
 ```bash
-docker compose build api frontend vllm
-docker compose --profile gpu up -d db vllm api frontend nginx
+docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu build api frontend vllm
+docker compose -f docker-compose.yml -f docker-compose.legacy-gpu.yml --profile legacy-gpu up -d db vllm api frontend nginx
 ```
 
 5. Проверить состояние:

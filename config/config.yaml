@@ -2,8 +2,8 @@ integration:
   mode: webhook
   manual_review_enabled: false
 neural_network:
-  vllm_url: http://vllm:8000
-  model: qwen3-vl
+  vllm_url: ''
+  model: ''
   # 0/null = использовать значение по умолчанию из кода/окружения
   lora_adapter: ''
   max_tokens: 0

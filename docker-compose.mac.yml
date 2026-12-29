@@ -1,22 +1,14 @@
-# override для запуска на Mac (Apple Silicon) без NVIDIA GPU.
-# Нейросеть работает на хосте через MLX (scripts/mac_start.sh), контейнер vllm не нужен.
+# Запуск на Mac (Apple Silicon) без GPU: инференс через платформенный LLM-шлюз.
 # Использование: docker compose -f docker-compose.yml -f docker-compose.mac.yml up -d db api nginx frontend
-
 services:
   api:
     environment:
-      # адрес/модель нейросети берутся из config.mac.yaml (настройки из config приоритетнее env)
+      APP_ENV: development
       CONFIG_PATH: /app/config/config.mac.yaml
-      OCR_PROVIDER: openai
+      LLM_GATEWAY_BASE_URL: ${LLM_GATEWAY_BASE_URL:-https://llmgate.delta.local:8443}
+      LLM_GATEWAY_MODEL: ${LLM_GATEWAY_MODEL:-qwen3.8-ocr}
       OCR_PROMPT_FILE: /app/prompts/form15_order_front_prompt.txt
       OCR_TIMEOUT: "600"
       REQUIRE_API_KEY: "false"
     volumes:
       - ./stage1_demo/results:/app/results:rw
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    # без NVIDIA снимаем GPU-reservation, иначе api не стартует
-    deploy:
-      resources:
-        reservations:
-          devices: !reset []
