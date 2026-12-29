@@ -182,6 +182,8 @@ def main():
             "ACT_E2E_CA": str(work / "ca/ca.crt"),
             "ACT_RELEASE_HEALTH_HOST": "localhost",
             "HTTP_PORT": http_port,
+            "HTTP_API_BIND_IP": "127.0.0.1",
+            "HTTP_API_PORT": free_port(),
             "HTTPS_PORT": https_port,
             "TLS_SERVER_NAME": "localhost",
             "ACT_E2E_API_IMAGE": f"act-processor-api:{version}",

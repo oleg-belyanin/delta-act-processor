@@ -1484,7 +1484,7 @@ components:
         occurred_at: '2026-12-16T12:00:00Z'
 servers:
 - url: /
-  description: Текущий HTTPS-origin сервиса распознавания
+  description: Текущий адрес сервиса распознавания (по умолчанию HTTPS)
 tags:
 - name: Acts
   description: Отправка одного или нескольких изображений, опрос состояния и уведомления о готовности результата.

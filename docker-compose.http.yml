@@ -1,0 +1,12 @@
+# Совместимость с v2026.12.29.2. В новом базовом Compose порт уже включён.
+services:
+  api:
+    environment:
+      REQUIRE_API_KEY: "true"
+      API_KEY: ${API_KEY:?HTTP API requires a Bearer key}
+  nginx:
+    ports:
+      - "${HTTP_API_BIND_IP:-127.0.0.1}:${HTTP_API_PORT:-18080}:18080"
+    volumes:
+      - ./nginx-first.conf:/etc/nginx/nginx.conf:ro
+      - ./http-api.conf:/etc/nginx/act-http/api.conf:ro

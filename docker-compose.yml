@@ -102,10 +102,11 @@ services:
     build: ./docker/nginx
     restart: unless-stopped
     ports:
-      # HTTP только перенаправляет на HTTPS; сертификат предприятия — в docker/nginx/certs (server.crt, server.key),
+      # Порт 80 только перенаправляет на HTTPS; сертификат предприятия — в docker/nginx/certs (server.crt, server.key),
       # без него создаётся самоподписанный (см. HTTPS_SETUP.md)
       - "${HTTP_PORT:-80}:8080"
       - "${HTTPS_PORT:-443}:8443"
+      - "${HTTP_API_BIND_IP:-127.0.0.1}:${HTTP_API_PORT:-18080}:18080"
     environment:
       TLS_SERVER_NAME: ${TLS_SERVER_NAME:-}
     volumes:

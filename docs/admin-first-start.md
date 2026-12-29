@@ -1,6 +1,8 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.3. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
+**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.5. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели. Если пройдены 0–0.3, начните с 0.4 и 0.5.
+
+**Первый запуск включает HTTP и HTTPS одновременно.** Документация и API по HTTP доступны через nginx на `10.77.95.68:18080` без ожидания сертификата предприятия. Порт 80 сохраняет перенаправление на 443. HTTP передаёт ключи и данные открыто. До старта ограничьте 18080 доверенными источниками в сетевой политике с учётом публикации портов Docker. Используйте только синтетические данные и тестовый ключ. Для LiteLLM всегда нужен HTTPS. Версия архива остаётся прежней, блок шага 3 создаёт дополнение к конфигурации на ВМ. При неподдерживаемой версии Docker или неподтверждённом переносе остановитесь после обследования.
 
 ## Подготовка SSH · Git Bash на Windows VDI
 
@@ -398,7 +400,7 @@ VM
 - `VDI_DNS=OK` означает, что Windows вернула один ожидаемый IPv4. При `CHECK` или `UNKNOWN` доступ по имени требует проверки. `UNAVAILABLE` означает, что PowerShell не дал результата. Значение справочное и не блокирует первый запуск. При неожиданном ответе не открывайте имя в браузере. На ВМ для шага 4 нужен `vm_ocr_dns=OK`, для шага 5 также `vm_gateway_dns=OK`.
 - `CHECKSUM_GET=200`, `CURL_EXIT=0` и `CHECKSUM_FILE=OK` подтверждают чтение файла суммы и совпадение с выпуском. Тег и сам архив проверяются отдельно. `CURL_EXIT=28` означает таймаут. При разовом таймауте повторите блок 0.1. При `MISMATCH` остановитесь. Если GET не проходит, в штатном браузере VDI откройте `https://github.com/oleg-belyanin/delta-act-processor/releases/tag/v2026.12.29.2` и проверьте доступ к вложению `act-processor-v2026.12.29.2.tar.gz.sha256`. Не обходите прокси или проверку TLS. Доступ через браузер сам по себе не подтверждает доступ из Git Bash.
 - `SSH_EXIT=0` означает завершение SSH-сеанса. При другом коде данные ВМ могут быть неполными. Отсутствие строки не подтверждает успешную проверку. Сопоставьте ID и версию ОС, Python, видимую память и раздел `/srv` с ориентирами этапа 0. `SRV_GB` показывает полную ёмкость в ГБ, `FREE_GiB` — свободное место в ГиБ.
-- `PKI_DIR=NOT_VISIBLE` означает, что каталог отсутствует или недоступен. `PRESENT` подтверждает только наличие непустого файла. Для документации нужны `server.crt` и `server.key`, для проверки модели дополнительно `ca.pem`.
+- `PKI_DIR=NOT_VISIBLE` означает, что каталог отсутствует или недоступен. `PRESENT` подтверждает только наличие непустого файла. Для доверенного HTTPS OCR нужны `server.crt` и `server.key`, для проверки модели дополнительно `ca.pem`.
 - `SOCKET=NO_WRITE` означает отсутствие права записи в системный сокет Docker в текущей сессии. `WRITABLE` само по себе не доказывает доступность движка. При `ENGINE=UNAVAILABLE` запрос версии не прошёл. `ENGINE=SKIP` означает, что активность службы не подтверждена. Не меняйте права на сокет. До проверки доступа статусы `CHECK` для контейнеров, образов и томов не доказывают их наличие.
 - Для `docker load --platform` нужны `PLATFORM=YES` и версия API не ниже 1.48 у движка (`API`) и клиента (`CLIENT_API`). Одной проверки `vm_engine25` недостаточно.
 
@@ -536,9 +538,132 @@ ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
 )
 ```
 
-- Для документации нужны `CERT=PRESENT KEY=PRESENT`, действующий срок, оба SAN и доверенная цепочка. `CA` относится к шагу 5. `MISSING` означает отсутствие файла по указанному пути, `CHECK` и `UNKNOWN` требуют уточнения. При отсутствии OpenSSL или отказе sudo проверка сертификата не подтверждена. Проверка не доказывает соответствие ключа сертификату или доверие браузера. При неподтверждённой PKI nginx остановитесь до установки. Проверка работающего nginx обязательна на шаге 4. Самоподписанный сертификат nginx первичную приёмку не проходит.
+- Для доверенного HTTPS нужны `CERT=PRESENT KEY=PRESENT`, действующий срок, оба SAN и доверенная цепочка. `CA` относится к шагу 5. `MISSING` означает отсутствие файла по указанному пути, `CHECK` и `UNKNOWN` требуют уточнения. При отсутствии OpenSSL или отказе sudo проверка сертификата не подтверждена. Проверка не доказывает соответствие ключа сертификату или доверие браузера. Если оба файла OCR отсутствуют, доступен HTTP по шагу 4.А. При неполной или некорректной паре не устанавливайте её. Проверка работающего nginx обязательна на шаге 4. Самоподписанный сертификат nginx первичную приёмку не проходит.
 - `SUDO_ENGINE` и `SUDO_COMPOSE` относятся только к sudo. Сопоставьте API и `PLATFORM` с требованиями 0.1. Проверьте свободное место и три `NONE`. При `FOUND` ничего не удаляйте. Пропущенные строки и отказ sudo не означают, что объектов нет. Если Docker доступен только с sudo, текущие шаги 1–3 выполнять нельзя. Не меняйте права на сокет или группы.
-- Завершите SSH-сеанс командой `exit`. **Остановитесь до разбора результатов.** Повторите затронутые проверки после устранения препятствий. Для документации нужны доступ к поставке, совместимая ВМ и Docker, права запуска и PKI. Не ждите разрешения имени OCR на VDI или выдачи ключа модели.
+- Завершите SSH-сеанс командой `exit`. **Остановитесь до разбора результатов.** Повторите затронутые проверки после устранения препятствий. Для документации по HTTP нужны доступ к поставке, совместимая ВМ и Docker, права запуска и ограниченный сетевой доступ к 18080. Не ждите разрешения имени OCR на VDI или выдачи ключа модели.
+
+## 0.4. Windows VDI · корпоративный УЦ
+
+В Git Bash на VDI выполните блок целиком. Он проверит утилиты, хранилища доверенных корневых и промежуточных сертификатов Windows и публикацию УЦ в Active Directory. Запрос на выпуск не создаётся. Команды не меняют хранилища, не экспортируют сертификаты и не выводят список УЦ. Сводка остаётся на экране VDI.
+
+```bash
+(
+  set +x +e +u
+  trap - ERR
+  echo BEGIN_PKI_DISCOVERY
+  for x in certutil.exe certreq.exe powershell.exe; do
+    if command -v "$x" >/dev/null; then echo "$x=OK"; else echo "$x=MISSING"; fi
+  done
+  timer=()
+  if [[ $(timeout --version </dev/null) == *coreutils* ]]; then timer=(timeout -k 3 25); fi
+  stores=$(MSYS2_ARG_CONV_EXCL='*' "${timer[@]}" powershell.exe -NoProfile -NonInteractive -Command '
+    $ErrorActionPreference = "Stop"
+    $now = Get-Date
+    foreach ($scope in "LocalMachine","CurrentUser") {
+      foreach ($store in "Root","CA") {
+        try {
+          $certs = @(Get-ChildItem -LiteralPath "Cert:\$scope\$store" | Where-Object {
+            $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -eq "delta-AUS-CA"
+          })
+          $valid = @($certs | Where-Object { $_.NotBefore -le $now -and $now -lt $_.NotAfter })
+          if ($valid.Count) { $s = "FOUND_VALID" }
+          elseif ($certs.Count) { $s = "OUT_OF_DATE" }
+          else { $s = "NOT_FOUND" }
+        } catch { $s = "UNKNOWN" }
+        "${scope}_${store}=$s"
+      }
+    }')
+  rc=$?
+  for name in LocalMachine_Root LocalMachine_CA CurrentUser_Root CurrentUser_CA; do
+    state=UNKNOWN
+    while IFS= read -r line; do
+      line=${line%$'\r'}
+      if [[ $rc == 0 && $line == "$name="* ]]; then
+        case ${line#*=} in FOUND_VALID|OUT_OF_DATE|NOT_FOUND) state=${line#*=} ;; esac
+      fi
+    done <<<"$stores"
+    echo "$name=$state"
+  done
+  if (( ${#timer[@]} == 0 )); then echo AD_CA=SKIP
+  else
+    result=$("${timer[@]}" certutil.exe -ADCA delta-AUS-CA </dev/null)
+    case $? in
+      0) if [[ $result == *delta-AUS-CA* ]]; then echo AD_CA=FOUND; else echo AD_CA=UNKNOWN; fi ;;
+      124|137) echo AD_CA=TIMEOUT ;;
+      *) echo AD_CA=UNKNOWN ;;
+    esac
+  fi
+  echo END_PKI_DISCOVERY
+) 2>/dev/null || :
+```
+
+`FOUND_VALID` означает совпадение имени и действующий срок хотя бы одного сертификата. `Root` и `CA` показывают разные хранилища. `OUT_OF_DATE` означает, что все найденные сертификаты вне срока действия. `NOT_FOUND` относится только к указанному хранилищу. `AD_CA=FOUND` означает совпадение имени в ответе каталога. `SKIP` означает отсутствие GNU timeout. Сведения о шаблоне, доступ к службе выдачи, разрешение на оба SAN и цепочку конкретного сервера проверяют при выпуске. По одному имени корень в доверенные не добавляйте. Если корпоративный сертификат пока не выдан, используйте HTTP на шаге 4.
+
+## 0.5. Windows VDI → ВМ · уточнение TLS шлюза
+
+После выхода из SSH на этапе 0.3 выполните этот блок в окне Git Bash с настроенным ключом из Б. На ВМ проверяются свободный порт первого запуска и HTTPS шлюза без ключа, без переходов на другие адреса и без sudo. Первый запрос использует системное доверие, второй — только доступный файл УЦ. Результат остаётся внутри контура. Порт 18080 проверяется до запуска nginx.
+
+```bash
+(
+  set +x +e +u
+  trap - ERR
+  echo BEGIN_GATEWAY_TLS
+  timer=()
+  if [[ $(timeout --version </dev/null) == *coreutils* ]]; then timer=(timeout -k 3 55); fi
+  result=$("${timer[@]}" ssh "${ocr_ssh[@]}" -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 \
+    -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -p 22 ocr.delta.local \
+    'timeout 40 python3 -IBS -' <<'PY'
+import http.client, socket, ssl, subprocess
+
+try:
+    ports = subprocess.check_output(["ss", "-H", "-lnt", "sport = :18080"], timeout=4)
+    print("PORT_18080=" + ("BUSY" if ports.strip() else "FREE"))
+except (OSError, subprocess.SubprocessError):
+    print("PORT_18080=UNKNOWN")
+
+def probe(cafile):
+    try:
+        ctx = ssl.create_default_context(cafile=cafile)
+    except (OSError, ValueError):
+        return "CA_UNAVAILABLE"
+    try:
+        c = http.client.HTTPSConnection("llmgate.delta.local", 8443, context=ctx, timeout=6)
+        try:
+            c.request("GET", "/v1/models")
+            return "HTTP_" + str(c.getresponse().status)
+        finally:
+            c.close()
+    except ssl.SSLCertVerificationError as exc:
+        return "VERIFY_" + str(exc.verify_code)
+    except ssl.SSLError:
+        return "TLS_ERROR"
+    except socket.gaierror:
+        return "DNS_ERROR"
+    except TimeoutError:
+        return "TIMEOUT"
+    except (OSError, http.client.HTTPException):
+        return "CONNECT_ERROR"
+
+print("SYSTEM=" + probe(None), flush=True)
+print("FILE=" + probe("/srv/act-pki/ca.pem"))
+PY
+)
+  rc=$?
+  awk '{sub(/\r$/, "")}
+    /^PORT_18080=(FREE|BUSY|UNKNOWN)$/ ||
+    /^(SYSTEM|FILE)=(HTTP_[0-9][0-9][0-9]|VERIFY_[0-9]+|CA_UNAVAILABLE|TLS_ERROR|DNS_ERROR|TIMEOUT|CONNECT_ERROR)$/ {
+      if (length < 40) print
+    }' <<<"$result"
+  echo "SSH_EXIT=$rc"
+  echo END_GATEWAY_TLS
+) 2>/dev/null || :
+```
+
+- До первого запуска нужен `PORT_18080=FREE`. При `BUSY` ничего не останавливайте. При неполном выводе или `SSH_EXIT` отличном от нуля повторите проверку.
+- `HTTP_401` означает, что соответствующая проверка TLS прошла и шлюз отклонил запрос без ключа. Для шага 5 нужен проверенный файл УЦ шлюза. `CA_UNAVAILABLE` означает отсутствие доступа к УЦ или ошибку его загрузки.
+- `VERIFY_18` обычно указывает на самоподписанный сертификат сервера, `VERIFY_19` — на недоверенную самоподписанную цепочку, `VERIFY_20` или `VERIFY_21` — на проблему построения цепочки, `VERIFY_9` или `VERIFY_10` — на срок действия, `VERIFY_62` — на несовпадение имени. `TLS_ERROR` означает другую ошибку TLS. Сохраните только статус и код во внутреннем протоколе. Не добавляйте предъявленный сервером сертификат в доверенные автоматически. При ошибке шлюза можно проверять документацию, переключение LiteLLM на HTTP запрещено.
 
 ## После разбора этапа 0
 
@@ -583,7 +708,7 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
     timedatectl show -p NTPSynchronized
     test "$(getent ahostsv4 ocr.delta.local | cut -d" " -f1 | sort -u)" = 10.77.95.68
     echo VM_OCR_DNS_OK
-    ss -lnt "( sport = :80 or sport = :443 )"
+    ss -lnt "( sport = :80 or sport = :443 or sport = :18080 )"
     test ! -e /srv/act-first
     test ! -e "$HOME/act-inbox"
     echo PREFLIGHT_OK'
@@ -592,7 +717,7 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
 
 Ожидаются SHA-1 и refs/tags/v2026.12.29.2, Linux x86_64, 8 vCPU, 32 ГБ RAM, SSD 500 ГБ с местом под распаковку и Docker, Python 3.12, Docker с `load --platform`, Compose ≥2.20 с `up --wait`, NTP=yes, `VM_OCR_DNS_OK` на ВМ, только заголовок списка портов и `PREFLIGHT_OK`. Проверьте свободное место также на разделе данных Docker. Нужны Bash, sudo, tar, iproute2 и coreutils на ВМ. При отсутствии curl на ВМ проверьте шлюз через Python на этапе 0.2. На VDI curl обязателен. При существующей установке или занятых портах не продолжайте.
 
-Сеть должна разрешать VDI → GitHub и загрузку вложений Releases в окно передачи, VDI → ВМ по SSH 22 и HTTPS 443. На ВМ разрешены только согласованные клиенты, 80 для перенаправления, 443 для HTTPS. Запрещены внешний интернет у runtime, публикация БД и внутренних портов приложения. Для первичной передачи GitLab, Harbor и Artifact Keeper не нужны.
+Сеть должна разрешать VDI → GitHub и загрузку вложений Releases в окно передачи, VDI → ВМ по SSH 22, HTTP 18080 и HTTPS 443. На ВМ разрешены только согласованные клиенты, 80 для перенаправления, 443 для HTTPS и 18080 для HTTP API. Запрещены внешний интернет у runtime, публикация БД и внутренних портов приложения. Для первичной передачи GitLab, Harbor и Artifact Keeper не нужны.
 
 ## 2. Windows VDI · Git Bash · перенос
 
@@ -639,13 +764,11 @@ ssh "${ocr_ssh[@]}" -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKey
   -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 -p 22 ocr.delta.local
 ```
 
-Следующие блоки Linux выполняйте в Bash этой SSH-сессии. Пароль sudo вводите только при штатном запросе. До распаковки проверяются наличие цепочки и ключа nginx в `/srv/act-pki` и целостность архива. Для HTTPS нужны SAN `ocr.delta.local` и `10.77.95.68`, соответствующий закрытый ключ и доверие к УЦ на ВМ и VDI. При отсутствии PKI остановитесь. Секреты из Git не загружаются.
+Следующие блоки Linux выполняйте в Bash этой SSH-сессии. Пароль sudo вводите только при штатном запросе. До распаковки проверяется целостность архива. Для HTTPS нужны SAN `ocr.delta.local` и `10.77.95.68`, соответствующий закрытый ключ и доверие к УЦ на ВМ и VDI. При отсутствии обоих файлов nginx создаст временный самоподписанный сертификат в собственном томе. Не добавляйте его в доверенные и не отключайте проверку TLS. До получения сертификата предприятия используйте HTTP. Секреты из Git не загружаются.
 
 ```bash
 (
   set -euo pipefail
-  sudo test -s /srv/act-pki/server.crt
-  sudo test -s /srv/act-pki/server.key
   cd "$HOME/act-inbox"
   v=v2026.12.29.2
   rev=f7a4de58d29ab39cdb885daf6d1ec003ea2963a6
@@ -670,6 +793,84 @@ PY
   tar -xzf "$d/source/$d-source.tar.gz" -C /srv/act-first
   cd /srv/act-first
   python3 scripts/verify_release.py "$b" --load-only
+# BEGIN_HTTP_CONFIG
+  set -C
+  umask 022
+  test "$(grep -c 'listen 8080;' docker/nginx/nginx.conf)" = 1
+  sed '$i\    include /etc/nginx/act-http/api.conf;' docker/nginx/nginx.conf > nginx-first.conf
+  cat > http-api.conf <<'HTTP_NGINX'
+# Только интеграционные методы. Не передаём cookies или произвольные пути в приложение.
+map "$request_method:$uri" $act_http_route {
+    default 0;
+    "GET:/health" 1;
+    "GET:/v2/docs" 1;
+    "GET:/v2/docs/rapidoc-15.0.0.min.js" 1;
+    "GET:/v2/openapi.json" 1;
+    "POST:/process-act" 1;
+    "POST:/v2/process-act" 1;
+    "~^GET:/v2/process-act/[A-Za-z0-9._-]{1,100}$" 1;
+}
+
+server {
+    listen 18080;
+    server_name _;
+    access_log off;
+    if ($act_http_route = 0) { return 404; }
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Cache-Control no-store always;
+
+    client_max_body_size 25M;
+    proxy_connect_timeout 60s;
+    proxy_send_timeout 900s;
+    proxy_read_timeout 900s;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+
+    location /v2/process-act {
+        client_max_body_size 105M;
+        limit_req zone=api_limit burst=20 nodelay;
+        error_page 413 = @v2_request_too_large;
+        proxy_pass http://api_upstream$uri$is_args$args;
+    }
+
+    location @v2_request_too_large {
+        default_type application/json;
+        return 413 '{"contract_version":"2.0","request_id":null,"job_status":null,"verification_status":null,"result":null,"error":{"code":"REQUEST_TOO_LARGE","message":"Суммарный размер запроса превышает допустимый","retryable":false,"page_number":null,"side":null}}';
+    }
+
+    location = /process-act {
+        limit_req zone=api_limit burst=20 nodelay;
+        proxy_pass http://api_upstream$uri$is_args$args;
+    }
+
+    location / {
+        proxy_pass http://api_upstream$uri$is_args$args;
+    }
+}
+HTTP_NGINX
+  cat > docker-compose.http.yml <<'HTTP_COMPOSE'
+# Совместимость с v2026.12.29.2. В новом базовом Compose порт уже включён.
+services:
+  api:
+    environment:
+      REQUIRE_API_KEY: "true"
+      API_KEY: ${API_KEY:?HTTP API requires a Bearer key}
+  nginx:
+    ports:
+      - "${HTTP_API_BIND_IP:-127.0.0.1}:${HTTP_API_PORT:-18080}:18080"
+    volumes:
+      - ./nginx-first.conf:/etc/nginx/nginx.conf:ro
+      - ./http-api.conf:/etc/nginx/act-http/api.conf:ro
+HTTP_COMPOSE
+# END_HTTP_CONFIG
   echo VERIFIED > .verified
 )
 ```
@@ -681,7 +882,7 @@ set +x
 cd /srv/act-first
 compose_first() {
   env -i HOME="$HOME" PATH="$PATH" docker compose -p act-first --env-file .env \
-    -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.release.yml "$@"
+    -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.release.yml -f docker-compose.http.yml "$@"
 }
 (
   set -euo pipefail
@@ -694,16 +895,24 @@ compose_first() {
   v=$(cat VERSION)
   gid=$(docker run --rm --pull never --network none --entrypoint id "act-processor-nginx:$v" -g)
   sudo install -d -m 0750 -g "$gid" docker/nginx/certs
-  for file in server.crt server.key; do
-    sudo test -s "/srv/act-pki/$file"
-    sudo install -m 0640 -g "$gid" "/srv/act-pki/$file" "docker/nginx/certs/$file"
-  done
+  if sudo test ! -e /srv/act-pki/server.crt && sudo test ! -e /srv/act-pki/server.key; then
+    echo OCR_TLS_PENDING
+  else
+    sudo test -s /srv/act-pki/server.crt
+    sudo test -s /srv/act-pki/server.key
+    for file in server.crt server.key; do
+      sudo install -m 0640 -g "$gid" "/srv/act-pki/$file" "docker/nginx/certs/$file"
+    done
+  fi
   sudo bash scripts/prepare_dirs.sh
   set -C
   {
     python3 scripts/generate_secrets.py
     printf 'VERSION=%s\n' "$v"
     echo 'CORS_ORIGINS=https://ocr.delta.local'
+    echo 'HTTP_API_BIND_IP=10.77.95.68'
+    echo 'HTTP_API_PORT=18080'
+    echo 'TLS_SERVER_NAME=ocr.delta.local'
     echo 'LLM_GATEWAY_BASE_URL=https://llmgate.delta.local:8443'
     echo 'LLM_GATEWAY_MODEL=qwen3.8'
   } > .env
@@ -713,17 +922,43 @@ compose_first() {
 )
 ```
 
-Ожидаются `healthy` у db, api, frontend, nginx. Публикация портов хоста разрешена только у nginx. До шага 5 ключ шлюза отсутствует. Просмотр документации работает, вызовы распознавания пока не выполняйте. При новом SSH-входе повторите только `cd` и определение `compose_first` из начала блока.
+Ожидаются `healthy` у db, api, frontend, nginx. Публикация портов хоста разрешена только у nginx. Проверьте в выводе `10.77.95.68:18080->18080/tcp` и публикацию 80 и 443. До шага 5 ключ шлюза отсутствует. Просмотр документации работает, вызовы распознавания пока не выполняйте. При новом SSH-входе повторите только `cd` и определение `compose_first` из начала блока.
 
 ## 4. Проверка документации и первый отчёт
 
-**Linux ВМ**. Проверьте, что через nginx приходит схема v2, что БД подключена и что рабочий метод требует ключ.
+### 4.А. HTTP работает до получения сертификата OCR
+
+**Windows VDI, Git Bash**. Проверьте доступ из доверенной сети. Блок не использует ключи и не выводит содержимое ответов.
+
+```bash
+(
+  set -euo pipefail
+  base=http://10.77.95.68:18080
+  for p in /health /v2/docs /v2/docs/rapidoc-15.0.0.min.js /v2/openapi.json /v2/process-act/TEST-AUTH / /api/auth/login /docs; do
+    case "$p" in
+      /v2/process-act/TEST-AUTH) expected=401 ;;
+      /|/api/auth/login|/docs) expected=404 ;;
+      *) expected=200 ;;
+    esac
+    code=$(curl -q -s --connect-timeout 8 --max-time 30 -o /dev/null -w '%{http_code}' "$base$p") \
+      || { echo "$p CURL_EXIT=$?"; exit 1; }
+    echo "$p $code"
+    test "$code" = "$expected"
+  done
+  echo HTTP_API_OK
+)
+```
+
+Ожидаются четыре ответа 200, один 401 и три 404. Откройте **`http://10.77.95.68:18080/v2/docs`** по IP. Проверьте POST, GET и схемы. JSON доступен на `http://10.77.95.68:18080/v2/openapi.json`. Не вводите ключи в RapiDoc. Для рабочих вызовов v1/v2 нужен тестовый Bearer, его использует шаг 6. С разрешённой для отрицательного теста машины вне доверенного сегмента выполните `curl -q -s --connect-timeout 5 --max-time 8 -o /dev/null -w '%{http_code}' http://10.77.95.68:18080/health`. Ожидается отказ соединения или таймаут без HTTP-ответа. Любой HTTP-ответ означает, что требуется закрыть маршрут. Если проверка недоступна, укажите `ACL_UNKNOWN`.
+
+**Linux ВМ**. Проверьте через HTTP nginx схему, состояние БД и отказ без ключа.
 
 ```bash
 python3 - <<'PY'
 import json, urllib.request, urllib.error
 def fetch(path):
-    with urllib.request.urlopen("https://ocr.delta.local" + path, timeout=15) as r:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open("http://10.77.95.68:18080" + path, timeout=15) as r:
         if r.status != 200 or r.headers.get_content_type() != "application/json":
             raise SystemExit("HTTP_OR_TYPE_ERROR")
         return json.load(r)
@@ -746,6 +981,29 @@ else:
 print("DOCS_OK db=connected openapi=3.1.0 api=2.0.0 paths=4 webhooks=3 no_key=401")
 PY
 ```
+
+### 4.Б. Приёмка HTTPS после выдачи сертификата OCR
+
+При `OCR_TLS_PENDING` запишите этот статус и перейдите к шагу 5 при готовности шлюза. До выдачи сертификата OCR приёмка HTTPS остаётся открытой. Когда на ВМ в `/srv/act-pki` установлена и проверена пара сертификата и ключа, для первого перехода с временного сертификата выполните в сессии шага 3 следующий блок. Для замены уже действующей пары требуется отдельная процедура ротации.
+
+```bash
+(
+  set -euo pipefail
+  cd /srv/act-first
+  gid=$(docker run --rm --pull never --network none --entrypoint id "act-processor-nginx:$(cat VERSION)" -g)
+  for f in server.crt server.key; do
+    sudo test ! -e "docker/nginx/certs/$f"
+    sudo test -s "/srv/act-pki/$f"
+  done
+  for f in server.crt server.key; do
+    sudo install -m 0640 -g "$gid" "/srv/act-pki/$f" "docker/nginx/certs/$f"
+  done
+  compose_first run --rm --no-deps --pull never nginx nginx -t
+  compose_first up -d --no-deps --no-build --pull never --force-recreate --wait nginx
+)
+```
+
+Если пара была установлена на шаге 3, сразу выполните проверки ниже. После пересоздания nginx повторите 4.А.
 
 **Windows VDI, первое окно Git Bash**. Корпоративный УЦ должен быть доверенным для curl и браузера. Блок закрепляет IP только для этих запросов и проверяет TLS по имени. Он рассчитан на разрешённый прямой маршрут к ВМ. Если прокси скрывает адрес назначения, проверка адреса не пройдёт. Не обходите настройки прокси.
 
@@ -780,7 +1038,7 @@ PY
 
 Для шага 5 нужен действующий виртуальный ключ OCR из защищённого хранилища. Разрешена **только `qwen3.8`** без thinking и внешнего fallback. Требуется активная Qwen3.8-27B FP8 с поддержкой изображений. Мастер-ключ LiteLLM, ключ vLLM и входящий ключ Стройбата не подходят. `qwen3.8-ocr` зарезервирован для конечного варианта после обучения и приёмки LoRA.
 
-Блок проверяет DNS, наличие файла УЦ шлюза и OCR, TLS на `llmgate.delta.local:8443`, отказ без ключа и список моделей с ключом из контейнера api. Прямой маршрут OCR → `llm.delta.local:8000` запрещён. Статус запрета берётся из действующей сетевой политики. Если подтверждение недоступно, зафиксируйте `GPU_POLICY_UNKNOWN`. Доступность шлюза сама по себе запрет не доказывает. Без разрешённого маршрута, доверенных УЦ или ключа оставьте сервис в режиме шага 4.
+Блок проверяет DNS, наличие файла УЦ шлюза, TLS на `llmgate.delta.local:8443`, отказ без ключа и список моделей с ключом из контейнера api. Прямой маршрут OCR → `llm.delta.local:8000` запрещён. Статус запрета берётся из действующей сетевой политики. Если подтверждение недоступно, зафиксируйте `GPU_POLICY_UNKNOWN`. Доступность шлюза сама по себе запрет не доказывает. Без разрешённого маршрута, доверенных УЦ или ключа оставьте сервис в режиме шага 4.
 
 Выполните один раз в той же SSH-сессии. Если нужно вставить блок из буфера обмена, дождитесь запроса ключа перед его вводом. Будет короткое прерывание документации при пересоздании api и nginx. Ключ вводите только по скрытому запросу. Не вставляйте его в текст команды.
 
@@ -841,11 +1099,11 @@ PY
 
 ## 6. Linux ВМ · проверка API с двумя синтетическими страницами
 
-Запускайте после шага 5. Команда из контейнера api обращается к HTTPS nginx по имени сервиса, использует входящий ключ только внутри процесса и создаёт одно новое тестовое задание. Ключ модели использует сам процессор. Время начала и окончания в UTC нужно для сопоставления с учётом шлюза. Тела запросов и ответов в отчёт не входят.
+Запускайте после шага 5. Команда из контейнера api обращается к HTTP nginx внутри сети Compose по имени сервиса, использует входящий ключ только внутри процесса и создаёт одно новое тестовое задание. Ключ модели использует сам процессор. Время начала и окончания в UTC нужно для сопоставления с учётом шлюза. Тела запросов и ответов в отчёт не входят.
 
 ```bash
 compose_first exec -T api python - <<'PY'
-import io, json, os, ssl, time, uuid
+import io, json, os, time, uuid
 from datetime import datetime, timezone
 import httpx
 from PIL import Image, ImageDraw, ImageFont
@@ -876,8 +1134,7 @@ data = dict(request_id=rid, engineer_id="TEST", task_type="2", act_type="service
             act_number=ref["act_number"], pages=json.dumps(pages), stroybat_data=json.dumps(ref))
 url = "/v2/process-act"
 auth = {"Authorization":"Bearer " + os.environ["API_KEY"]}
-tls = ssl.create_default_context(cafile=os.environ["LLM_GATEWAY_CA_CERT"])
-with httpx.Client(base_url="https://ocr.delta.local", verify=tls, timeout=30, trust_env=False) as c:
+with httpx.Client(base_url="http://nginx:18080", timeout=30, trust_env=False) as c:
     check(c.post(url).status_code == 401, "AUTH_ERROR")
     check(c.post(url, headers=auth).status_code == 400, "VALIDATION_ERROR")
     print("AUTH_OK 401 VALIDATION_OK 400")
@@ -939,6 +1196,22 @@ GPU
 
 Счётчик nginx не различает ключи и параллельные задания. При NAT, другом формате журнала или отсутствии данных он может быть нулевым. Сопоставьте интервал `START`–`END` с доступной статистикой LiteLLM по ключу OCR, модели и внутреннему маршруту. Если нет доступа к статистике, сведениям о маршруте, сетевой политике или версии, отметьте соответствующие поля `UNKNOWN`. Приёмка процессора остаётся открытой до проверки этих данных.
 
+## Откат дополнительного порта в выпуске v2026.12.29.2
+
+Только при необходимости отката сначала закройте удалённый доступ к 18080 сетевым правилом. В сессии шага 3 на ВМ пересоздайте только nginx с исходной конфигурацией. До приёмки корпоративного сертификата документация при таком откате может стать недоступной.
+
+```bash
+(
+  set -euo pipefail
+  cd /srv/act-first
+  env -i HOME="$HOME" PATH="$PATH" docker compose -p act-first --env-file .env \
+    -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.release.yml \
+    up -d --no-deps --no-build --pull never --force-recreate --wait nginx
+)
+```
+
+Убедитесь, что 18080 больше не отвечает с VDI, а 80 и 443 сохранены. Повторите проверку HTTPS из 4.Б при наличии доверенной пары. После отката не выполняйте `compose_first up` до возврата HTTP. Для возврата выполните `compose_first up -d --no-deps --no-build --pull never --force-recreate --wait nginx` и повторите шаг 4. Данные и тома сохраняются.
+
 ## Результаты шагов 1–6
 
 Результаты всех этапов остаются внутри контура. Для внутреннего протокола сохраните следующие данные. Если шаг не состоялся, укажите причину вместо OK.
@@ -949,7 +1222,8 @@ Git / Linux / Python / Docker / Compose, CPU, RAM, свободное место
 PREFLIGHT_OK / TRANSFER_OK с тегом, SHA-1, SHA-256 / MANIFEST_OK
 4 строки OK act-processor-… с Image ID и digest / OFFLINE RELEASE VERIFIED
 Сервис, Health, Ports для четырёх контейнеров
-DOCS_OK и 4 строки curl с VDI через --resolve, способ просмотра (имя или IP), TLS без предупреждений
+HTTP_API_OK, DOCS_OK, проверка ограничений по источникам
+OCR_TLS_PENDING либо 4 ответа через --resolve и HTTPS в браузере без предупреждений
 RapiDoc в браузере, POST и GET видны, CDN не требуется — да/нет
 
 2. Процессор — дата, время с часовым поясом, оператор, тот же тег и SHA-1

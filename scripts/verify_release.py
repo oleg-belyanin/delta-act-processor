@@ -108,6 +108,8 @@ def compose_environment(version, prefix, tls, ca, http_port, https_port, gateway
         "ACT_E2E_TLS_DIR": str(tls),
         "ACT_E2E_CA_DIR": str(ca),
         "HTTP_PORT": http_port,
+        "HTTP_API_BIND_IP": "127.0.0.1",
+        "HTTP_API_PORT": free_port(),
         "HTTPS_PORT": https_port,
         "ACT_E2E_GATEWAY_PORT": gateway_port,
         "TLS_SERVER_NAME": "localhost",

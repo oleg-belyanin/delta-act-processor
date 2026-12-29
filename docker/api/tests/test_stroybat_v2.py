@@ -1200,7 +1200,7 @@ def test_openapi_multipart_contains_required_v2_requisites(v2_env):
     assert schema["additionalProperties"] is False
     assert "contentMediaType" not in schema["properties"]["pages"]
     assert "contentMediaType" not in schema["properties"]["stroybat_data"]
-    assert document["servers"] == [{"url": "/", "description": "Текущий HTTPS-origin сервиса распознавания"}]
+    assert document["servers"] == [{"url": "/", "description": "Текущий адрес сервиса распознавания (по умолчанию HTTPS)"}]
     assert document["components"]["schemas"]["TaskType"]["enum"] == [1, 2, 3, 4]
     assert "replaces_request_id" in schema["properties"]
 

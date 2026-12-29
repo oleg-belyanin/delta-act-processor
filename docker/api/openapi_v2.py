@@ -507,7 +507,7 @@ def build_v2_openapi(app: FastAPI) -> dict:
         "Результат используется для отчётности и не блокирует работу инженера. Максимум 10 страниц, "
         "20 МБ на страницу и 100 МБ файлов на отправку. Нормативное описание: `docs/stroybat_api_contract_v2.md`."
     )
-    schema["servers"] = [{"url": "/", "description": "Текущий HTTPS-origin сервиса распознавания"}]
+    schema["servers"] = [{"url": "/", "description": "Текущий адрес сервиса распознавания (по умолчанию HTTPS)"}]
     schema["tags"] = [
         {
             "name": "Acts",
