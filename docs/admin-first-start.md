@@ -105,21 +105,20 @@ ocr_prepare_ssh || echo SSH_KEY_CHECK
 
 На ВМ выполняются только проверки чтения. Блок не устанавливает пакеты, не запускает сервисы или OCR, не применяет настройки, не читает секреты и не создаёт файлов отчёта. Вход SSH и запросы могут отражаться в штатном аудите. Проблема одной проверки не останавливает остальные.
 
-**Публикация.** После диагностики на экране появится сводка между `BEGIN_STAGE0` и `END_STAGE0`. Для отправки этой сводки в GitHub введите по скрытому запросу на VDI короткоживущий fine-grained token для `oleg-belyanin/delta-act-processor` с правом Issues на чтение и запись. Права записи кода не требуются. Нужен доступ VDI к `api.github.com:443`. Каждая успешная отправка создаёт одну публичную задачу GitHub Issues с видимым именем учётной записи и временем создания. Введите токен только если сводку можно публиковать. Введите его после приглашения GitHub Issues token. Enter без токена оставляет результат на экране. Не вставляйте секреты в команды.
+**Результат остаётся на экране VDI.** Для GitHub достаточно чтения тега и вложений выпуска. Токен не нужен. Если в старой инструкции появился запрос токена, нажмите Enter без ввода. Уже полученную полную сводку можно разобрать внутри контура без повторного запуска.
 
 ```bash
 (
   set +x +e +u +a
   trap - ERR
   export LC_ALL=C
-  unset stage0_token
   repo=oleg-belyanin/delta-act-processor
   tag=v2026.12.29.2
   asset="https://github.com/$repo/releases/download/$tag/act-processor-$tag.tar.gz"
-  summary=''
+  summary=()
   report() {
     case "$2" in OK|CHECK|UNKNOWN|MISSING|SKIP|TIMEOUT) ;; *) return ;; esac
-    summary+="\n$1=$2"
+    summary+=("$1=$2")
   }
   for tool in git ssh scp curl sha256sum awk mktemp; do
     if command -v "$tool" >/dev/null; then report "vdi_$tool" OK
@@ -152,7 +151,6 @@ ocr_prepare_ssh || echo SSH_KEY_CHECK
   }
   probe_head archive "$asset"
   probe_head checksum "$asset.sha256"
-  probe_head github_api https://api.github.com/
   if nslookup -timeout=3 -retry=1 ocr.delta.local </dev/null | tr -d '\r' | grep -Eq '(^|[[:space:]])10\.77\.95\.68[[:space:]]*$'; then
     report vdi_dns OK
   else report vdi_dns UNKNOWN; fi
@@ -280,34 +278,15 @@ VM
     done <<<"$remote"
     report "vm_$field" "$status"
   done
-  printf 'BEGIN_STAGE0%b\nEND_STAGE0\n' "$summary"
-  printf 'GitHub Issues token (hidden, Enter to skip): '
-  IFS= read -rs stage0_token || stage0_token=''
-  printf '\n'
-  if [[ -z $stage0_token ]]; then
-    echo GH_SKIPPED
-  elif [[ $stage0_token =~ ^github_pat_[A-Za-z0-9_]+$ ]]; then
-    body='{"title":"[OCR stage 0] v2026.12.29.2","body":"```text'"$summary"'\n```"}'
-    result=$(printf 'Authorization: Bearer %s\n' "$stage0_token" | curl -q -s \
-      --proto '=https' --connect-timeout 5 --max-time 25 -H @- \
-      -H 'Content-Type: application/json' --data-binary "$body" -w '\n%{http_code}' \
-      "https://api.github.com/repos/$repo/issues")
-    rc=$?
-    unset stage0_token
-    http=${result##*$'\n'}
-    if [[ $rc == 0 && $http == 201 ]]; then
-      if [[ $result =~ \"number\"[[:space:]]*:[[:space:]]*([0-9]+) ]]; then
-        printf 'GH_CREATED https://github.com/%s/issues/%s\n' "$repo" "${BASH_REMATCH[1]}"
-      else echo GH_CREATED; fi
-    elif [[ $http =~ ^[1-5][0-9][0-9]$ ]]; then echo "GH_HTTP=$http"
-    else echo GH_UNCONFIRMED; fi
-  else echo GH_TOKEN_FORMAT; fi
-  unset stage0_token
-  :
+  printf 'BEGIN_STAGE0\n'
+  printf '%-26s%-26s%s\n' "${summary[@]}"
+  printf 'END_STAGE0\n'
 ) 2>/dev/null || :
 ```
 
-**На этом остановитесь.** При `GH_CREATED` результат уже находится в Issues репозитория. Снимок экрана и письмо не нужны. При `GH_UNCONFIRMED` проверьте список Issues перед повтором, чтобы не создать дубликат. При `GH_HTTP=401/403/404` проверьте доступ токена к репозиторию и Issues. При `GH_SKIPPED`, `GH_TOKEN_FORMAT` или сбое отправки сохраните только текст между маркерами внутри контура. Не копируйте приглашения оболочки, логи или ключи. Для нового прогона запустите весь блок повторно.
+**На этом остановитесь.** В окне шириной от 80 символов сводка занимает 20 строк, включая маркеры. Для внутреннего протокола выделите текст от `BEGIN_STAGE0` до `END_STAGE0` включительно и выберите **Copy** в контекстном меню Git Bash. Не захватывайте приглашение оболочки и команды. Если копирование недоступно, разберите статусы прямо на экране. Не выносите из контура ни текст, ни снимки экрана.
+
+Сначала проверьте `ssh_session`. При результате, отличном от `OK`, данные ВМ могут быть неполными. Затем разберите все поля со статусом, отличным от `OK`. Проблемы с доступом к модели учитывайте отдельно от готовности документации.
 
 `OK` означает, что выполнен указанный тест. `CHECK` требует разбирательства, `UNKNOWN` — результат не установлен, `MISSING` — нет команды, `TIMEOUT` — истекло время, `SKIP` — нет доступа или не выполнена зависимость. Отчёт не содержит сырых ответов, логинов, адресов, имён контейнеров, путей или версий ПО на стенде.
 
@@ -690,7 +669,7 @@ GPU
 
 ## Результаты шагов 1–6
 
-В GitHub публикуется только сводка этапа 0. Внутри контура сохраните следующие результаты. Если шаг не состоялся, укажите причину вместо OK.
+Результаты всех этапов остаются внутри контура. Для внутреннего протокола сохраните следующие данные. Если шаг не состоялся, укажите причину вместо OK.
 
 ```text
 1. Документация — дата, время с часовым поясом, оператор
