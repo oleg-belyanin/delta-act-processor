@@ -1,6 +1,6 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости уточнение 0.1. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
+**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.3. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
 
 ## Подготовка SSH · Git Bash на Windows VDI
 
@@ -286,6 +286,8 @@ VM
 
 **До разбора результатов не переходите к установке.** При необходимости уточните результаты по этапу 0.1 ниже. В окне шириной от 80 символов сводка занимает 20 строк, включая маркеры. Для внутреннего протокола выделите текст от `BEGIN_STAGE0` до `END_STAGE0` включительно и выберите **Copy** в контекстном меню Git Bash. Не захватывайте приглашение оболочки и команды. Если копирование недоступно, разберите статусы прямо на экране. Не выносите из контура ни текст, ни снимки экрана.
 
+Проверка `vdi_dns` относится только к имени OCR на VDI и носит справочный характер. Для SSH и SCP уже задан IP. До запуска nginx порт 443 должен быть свободен, проверяйте HTTPS на шаге 4.
+
 Сначала проверьте `ssh_session`. При результате, отличном от `OK`, данные ВМ могут быть неполными. Затем разберите все поля со статусом, отличным от `OK`. Проблемы с доступом к модели учитывайте отдельно от готовности документации.
 
 `OK` означает, что выполнен указанный тест. `CHECK` требует разбирательства, `UNKNOWN` — результат не установлен, `MISSING` — нет команды, `TIMEOUT` — истекло время, `SKIP` — нет доступа или не выполнена зависимость. Отчёт не содержит сырых ответов, логинов, адресов, имён контейнеров, путей или версий ПО на стенде.
@@ -393,14 +395,150 @@ VM
 
 ### Как читать результат
 
-- `VDI_DNS=OK` означает, что Windows вернула один ожидаемый IPv4. При `CHECK` или `UNKNOWN` доступ по имени требует проверки. `UNAVAILABLE` означает, что PowerShell не дал результата. SSH использует закреплённый IP.
+- `VDI_DNS=OK` означает, что Windows вернула один ожидаемый IPv4. При `CHECK` или `UNKNOWN` доступ по имени требует проверки. `UNAVAILABLE` означает, что PowerShell не дал результата. Значение справочное и не блокирует первый запуск. При неожиданном ответе не открывайте имя в браузере. На ВМ для шага 4 нужен `vm_ocr_dns=OK`, для шага 5 также `vm_gateway_dns=OK`.
 - `CHECKSUM_GET=200`, `CURL_EXIT=0` и `CHECKSUM_FILE=OK` подтверждают чтение файла суммы и совпадение с выпуском. Тег и сам архив проверяются отдельно. `CURL_EXIT=28` означает таймаут. При разовом таймауте повторите блок 0.1. При `MISMATCH` остановитесь. Если GET не проходит, в штатном браузере VDI откройте `https://github.com/oleg-belyanin/delta-act-processor/releases/tag/v2026.12.29.2` и проверьте доступ к вложению `act-processor-v2026.12.29.2.tar.gz.sha256`. Не обходите прокси или проверку TLS. Доступ через браузер сам по себе не подтверждает доступ из Git Bash.
 - `SSH_EXIT=0` означает завершение SSH-сеанса. При другом коде данные ВМ могут быть неполными. Отсутствие строки не подтверждает успешную проверку. Сопоставьте ID и версию ОС, Python, видимую память и раздел `/srv` с ориентирами этапа 0. `SRV_GB` показывает полную ёмкость в ГБ, `FREE_GiB` — свободное место в ГиБ.
 - `PKI_DIR=NOT_VISIBLE` означает, что каталог отсутствует или недоступен. `PRESENT` подтверждает только наличие непустого файла. Для документации нужны `server.crt` и `server.key`, для проверки модели дополнительно `ca.pem`.
 - `SOCKET=NO_WRITE` означает отсутствие права записи в системный сокет Docker в текущей сессии. `WRITABLE` само по себе не доказывает доступность движка. При `ENGINE=UNAVAILABLE` запрос версии не прошёл. `ENGINE=SKIP` означает, что активность службы не подтверждена. Не меняйте права на сокет. До проверки доступа статусы `CHECK` для контейнеров, образов и томов не доказывают их наличие.
 - Для `docker load --platform` нужны `PLATFORM=YES` и версия API не ниже 1.48 у движка (`API`) и клиента (`CLIENT_API`). Одной проверки `vm_engine25` недостаточно.
 
-**На этом остановитесь.** После устранения причин сбоев повторите этап 0. Уточняющая сводка сама по себе не разрешает установку.
+## 0.2. Windows VDI · доступ к выпуску и шлюзу
+
+При таймауте GitHub или отсутствии curl на ВМ выполните этот блок в окне Git Bash после Б. На VDI он читает страницу выпуска и файл суммы, считает перенаправления. На ВМ Python проверяет шлюз без ключа и без переходов на другие адреса. Блок не требует sudo. Сводка остаётся на экране VDI.
+
+```bash
+(
+  set +x +e +u
+  trap - ERR
+  echo BEGIN_STAGE0_NETWORK
+  tag=v2026.12.29.2
+  base=https://github.com/oleg-belyanin/delta-act-processor/releases
+  probe_get() {
+    local result rc
+    result=$(curl -q -sL --proto '=https' --proto-redir '=https' --max-redirs 5 \
+      --connect-timeout 8 --max-time 25 --max-filesize 2097152 -o /dev/null \
+      -w '%{http_code} %{num_redirects}' "$2")
+    rc=$?
+    if [[ $result =~ ^([0-9]{3})\ ([0-9]+)$ ]]; then
+      echo "$1=${BASH_REMATCH[1]} REDIRECTS=${BASH_REMATCH[2]} CURL_EXIT=$rc"
+    else echo "$1=UNKNOWN CURL_EXIT=$rc"; fi
+  }
+  probe_get RELEASE_PAGE "$base/tag/$tag"
+  probe_get RELEASE_SUM "$base/download/$tag/act-processor-$tag.tar.gz.sha256"
+  timer=()
+  if [[ $(timeout --version </dev/null) == *coreutils* ]]; then timer=(timeout -k 3 35); fi
+  result=$("${timer[@]}" ssh "${ocr_ssh[@]}" -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 \
+    -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -p 22 ocr.delta.local \
+    'timeout 18 python3 -IBS -' <<'PY'
+import http.client, os, socket, ssl
+ca = "/srv/act-pki/ca.pem"
+try:
+    ctx = ssl.create_default_context(cafile=ca if os.access(ca, os.R_OK) else None)
+    conn = http.client.HTTPSConnection("llmgate.delta.local", 8443, timeout=8, context=ctx)
+    conn.request("GET", "/v1/models")
+    print(conn.getresponse().status)
+    conn.close()
+except ssl.SSLError:
+    print("TLS")
+except socket.gaierror:
+    print("DNS")
+except TimeoutError:
+    print("TIMEOUT")
+except (OSError, http.client.HTTPException):
+    print("CHECK")
+PY
+)
+  rc=$?
+  result=${result%$'\r'}
+  if (( rc == 0 )) && [[ $result =~ ^([0-9]{3}|TLS|DNS|TIMEOUT|CHECK)$ ]]; then
+    echo "GATEWAY_NO_KEY=$result"
+  else echo GATEWAY_NO_KEY=UNKNOWN; fi
+  echo "SSH_EXIT=$rc"
+  echo END_STAGE0_NETWORK
+) 2>/dev/null || :
+```
+
+- Для обоих GET ожидаются `200` и `CURL_EXIT=0`. Если таймаут происходит после перенаправления (`REDIRECTS` больше нуля), начальный узел ответил. Ноль переходов при таймауте не доказывает ошибку DNS. Проверьте в штатном браузере VDI страницу выпуска и доступ к файлу суммы из 0.1. Запишите внутри контура отдельно доступность страницы и вложения. Не меняйте прокси. До проверки тега, имени файла и SHA-256 по шагам 1–2 перенос запрещён.
+- `GATEWAY_NO_KEY=401` подтверждает HTTPS и отказ без ключа. Если `ca.pem` недоступен, используется системное доверие ВМ. `DNS` относится к шлюзу на ВМ, `TLS` к защищённому соединению, `CHECK` к другим ошибкам. При `SSH_EXIT` отличном от нуля результат не подтверждён. Непроверенный шлюз задерживает шаг 5, документацию можно проверять отдельно.
+
+## 0.3. Linux ВМ · уточнение PKI и Docker с sudo
+
+Сертификат и ключ предприятия в выпуск не входят. `PKI_DIR=NOT_VISIBLE` не доказывает отсутствие сертификата. Если каталог PKI не виден, требуется проверить сертификат или `ENGINE=UNAVAILABLE`, выполните этот этап только при наличии полномочий sudo. В том же Git Bash после Б откройте интерактивный SSH-сеанс.
+
+```bash
+ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o UpdateHostKeys=no -o ForwardAgent=no -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
+  -o ConnectTimeout=8 -p 22 ocr.delta.local
+```
+
+**Только после входа на Linux ВМ** вставьте блок целиком в Bash. Пароль sudo вводите только в штатном приглашении. `sudo -v` проверяет полномочия и может обновить время авторизации. Остальные команды выполняют проверки чтения. Закрытый ключ проверяется только на наличие и размер. Результаты между маркерами остаются внутри контура.
+
+```bash
+(
+  set +x +e +u
+  trap - ERR
+  export LC_ALL=C
+  echo BEGIN_STAGE0_PRIV
+  if ! sudo -v; then echo SUDO=UNKNOWN; echo END_STAGE0_PRIV; exit 0; fi
+  exec 2>/dev/null
+  check_file() {
+    if sudo -n test -f "$1" && sudo -n test -s "$1"; then echo PRESENT
+    elif sudo -n test ! -e "$1"; then echo MISSING
+    else echo CHECK; fi
+  }
+  crt=/srv/act-pki/server.crt
+  cert=$(check_file "$crt")
+  echo "CERT=$cert KEY=$(check_file /srv/act-pki/server.key) CA=$(check_file /srv/act-pki/ca.pem)"
+  if [[ $cert == PRESENT ]]; then
+    if meta=$(sudo -n openssl x509 -in "$crt" -noout -startdate -enddate -ext subjectAltName); then
+      start=$(date -u -d "$(awk -F= '/^notBefore=/{print $2}' <<<"$meta")" +%s)
+      end=$(date -u -d "$(awk -F= '/^notAfter=/{print $2}' <<<"$meta")" +%s)
+      now=$(date -u +%s)
+      if [[ $meta == *notBefore=* && $meta == *notAfter=* && -n $start && -n $end ]] &&
+         (( start <= now && now < end )); then echo CERT_TIME=OK
+      else echo CERT_TIME=CHECK; fi
+      if grep -Eq '(^|[ ,])DNS:ocr\.delta\.local(,|$)' <<<"$meta"; then echo SAN_DNS=OK
+      else echo SAN_DNS=CHECK; fi
+      if grep -Eq '(^|[ ,])IP Address:10\.77\.95\.68(,|$)' <<<"$meta"; then echo SAN_IP=OK
+      else echo SAN_IP=CHECK; fi
+      if sudo -n openssl verify -purpose sslserver -untrusted "$crt" "$crt" >/dev/null; then
+        echo VM_CHAIN=OK
+      else echo VM_CHAIN=CHECK; fi
+    else echo CERT_PARSE=UNKNOWN; fi
+  fi
+  if timeout 5 systemctl is-active --quiet docker.service; then
+    dock() { timeout 8 sudo -n docker --host unix:///var/run/docker.sock "$@"; }
+    ver=$(dock version --format '{{.Server.Version}} {{.Server.APIVersion}} {{.Client.APIVersion}}')
+    if [[ $? == 0 && $ver =~ ^([[:alnum:].+_-]+)\ ([0-9.]+)\ ([0-9.]+)$ ]]; then
+      echo "SUDO_ENGINE=${BASH_REMATCH[1]} API=${BASH_REMATCH[2]} CLIENT_API=${BASH_REMATCH[3]}"
+    else echo SUDO_ENGINE=UNKNOWN; fi
+    compose=$(dock compose version --short)
+    if [[ $? == 0 && $compose =~ ^v?[0-9]+\.[0-9]+[[:alnum:].+_-]*$ ]]; then echo "SUDO_COMPOSE=$compose"
+    else echo SUDO_COMPOSE=UNKNOWN; fi
+    root=$(dock info --format '{{.DockerRootDir}}')
+    if [[ $? == 0 && $root == /* ]] && free=$(timeout 8 sudo -n df -B1 --output=avail -- "$root"); then
+      awk 'NR==2 && $1~/^[0-9]+$/ {printf "DOCKER_FREE_GiB=%.2f\n",$1/1073741824}' <<<"$free"
+    else echo DOCKER_FREE_GiB=UNKNOWN; fi
+    empty() {
+      local ids
+      if ! ids=$(dock "${@:2}"); then echo "$1=UNKNOWN"
+      elif [[ -n $ids ]]; then echo "$1=FOUND"
+      else echo "$1=NONE"; fi
+    }
+    filter=label=com.docker.compose.project=act-first
+    empty CONTAINERS ps -aq --filter "$filter"
+    empty VOLUMES volume ls -q --filter "$filter"
+    empty IMAGES image ls -q --filter 'reference=act-processor-*:v2026.12.29.2'
+  else echo SUDO_ENGINE=SKIP; fi
+  echo END_STAGE0_PRIV
+)
+```
+
+- Для документации нужны `CERT=PRESENT KEY=PRESENT`, действующий срок, оба SAN и доверенная цепочка. `CA` относится к шагу 5. `MISSING` означает отсутствие файла по указанному пути, `CHECK` и `UNKNOWN` требуют уточнения. При отсутствии OpenSSL или отказе sudo проверка сертификата не подтверждена. Проверка не доказывает соответствие ключа сертификату или доверие браузера. При неподтверждённой PKI nginx остановитесь до установки. Проверка работающего nginx обязательна на шаге 4. Самоподписанный сертификат nginx первичную приёмку не проходит.
+- `SUDO_ENGINE` и `SUDO_COMPOSE` относятся только к sudo. Сопоставьте API и `PLATFORM` с требованиями 0.1. Проверьте свободное место и три `NONE`. При `FOUND` ничего не удаляйте. Пропущенные строки и отказ sudo не означают, что объектов нет. Если Docker доступен только с sudo, текущие шаги 1–3 выполнять нельзя. Не меняйте права на сокет или группы.
+- Завершите SSH-сеанс командой `exit`. **Остановитесь до разбора результатов.** Повторите затронутые проверки после устранения препятствий. Для документации нужны доступ к поставке, совместимая ВМ и Docker, права запуска и PKI. Не ждите разрешения имени OCR на VDI или выдачи ключа модели.
 
 ## После разбора этапа 0
 
@@ -415,6 +553,8 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
 ```
 
 При отсутствии доверия к хосту или ключа вернитесь к разделу «Подготовка SSH» в начале инструкции. После успешного входа повторите этап 0.
+
+Для выпуска `v2026.12.29.2` отсутствие `--platform` или недостаточная версия API блокирует загрузку. Не пропускайте проверку образов. Отклонения от требований шага 1 к ресурсам, ОС и Python требуют отдельного подтверждения совместимости.
 
 Когда ВМ готова, выполните шаги 1–4 для документации, затем 5–6 для процессора. При отсутствии ключа LiteLLM остановитесь после шага 4. Используйте только синтетические данные. На VDI нужны Git Bash и браузер, на Linux ВМ — Docker, Python и права на запуск контейнеров. В шагах 1–6 при ошибке остановитесь и зафиксируйте результат в разделе «Результаты шагов 1–6». Не включайте трассировку команд и не отключайте проверку TLS и SSH.
 
@@ -441,7 +581,8 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
     docker compose version
     docker load --help | grep -- --platform
     timedatectl show -p NTPSynchronized
-    getent ahostsv4 ocr.delta.local | cut -d" " -f1 | sort -u
+    test "$(getent ahostsv4 ocr.delta.local | cut -d" " -f1 | sort -u)" = 10.77.95.68
+    echo VM_OCR_DNS_OK
     ss -lnt "( sport = :80 or sport = :443 )"
     test ! -e /srv/act-first
     test ! -e "$HOME/act-inbox"
@@ -449,7 +590,7 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
 )
 ```
 
-Ожидаются SHA-1 и refs/tags/v2026.12.29.2, Linux x86_64, 8 vCPU, 32 ГБ RAM, SSD 500 ГБ с местом под распаковку и Docker, Python 3.12, Docker с `load --platform`, Compose ≥2.20 с `up --wait`, NTP=yes, адрес `10.77.95.68`, только заголовок списка портов и `PREFLIGHT_OK`. Проверьте свободное место также на разделе данных Docker. Нужны Bash, sudo, tar, curl, iproute2 и coreutils на ВМ. При существующей установке или занятых портах не продолжайте.
+Ожидаются SHA-1 и refs/tags/v2026.12.29.2, Linux x86_64, 8 vCPU, 32 ГБ RAM, SSD 500 ГБ с местом под распаковку и Docker, Python 3.12, Docker с `load --platform`, Compose ≥2.20 с `up --wait`, NTP=yes, `VM_OCR_DNS_OK` на ВМ, только заголовок списка портов и `PREFLIGHT_OK`. Проверьте свободное место также на разделе данных Docker. Нужны Bash, sudo, tar, iproute2 и coreutils на ВМ. При отсутствии curl на ВМ проверьте шлюз через Python на этапе 0.2. На VDI curl обязателен. При существующей установке или занятых портах не продолжайте.
 
 Сеть должна разрешать VDI → GitHub и загрузку вложений Releases в окно передачи, VDI → ВМ по SSH 22 и HTTPS 443. На ВМ разрешены только согласованные клиенты, 80 для перенаправления, 443 для HTTPS. Запрещены внешний интернет у runtime, публикация БД и внутренних портов приложения. Для первичной передачи GitLab, Harbor и Artifact Keeper не нужны.
 
@@ -606,18 +747,34 @@ print("DOCS_OK db=connected openapi=3.1.0 api=2.0.0 paths=4 webhooks=3 no_key=40
 PY
 ```
 
-**Windows VDI, первое окно Git Bash**. Корпоративный УЦ должен быть доверенным для curl и браузера.
+**Windows VDI, первое окно Git Bash**. Корпоративный УЦ должен быть доверенным для curl и браузера. Блок закрепляет IP только для этих запросов и проверяет TLS по имени. Он рассчитан на разрешённый прямой маршрут к ВМ. Если прокси скрывает адрес назначения, проверка адреса не пройдёт. Не обходите настройки прокси.
 
 ```bash
 (
   set -euo pipefail
   for p in /health /v2/docs /v2/docs/rapidoc-15.0.0.min.js /v2/openapi.json; do
-    curl -fsS --max-time 30 -o /dev/null -w "$p %{http_code} %{content_type} %{size_download}\n" "https://ocr.delta.local$p"
+    case "$p" in
+      /v2/docs) expected=text/html ;;
+      *.js) expected=text/javascript ;;
+      *) expected=application/json ;;
+    esac
+    info=$(curl -q -s --resolve ocr.delta.local:443:10.77.95.68 \
+      --connect-timeout 8 --max-time 30 -o /dev/null \
+      -w '%{remote_ip} %{http_code} %{size_download} %{content_type}' "https://ocr.delta.local$p") \
+      || { echo "$p CURL_EXIT=$?"; exit 1; }
+    read -r peer http size mime <<<"$info"
+    if [[ $peer != 10.77.95.68 || $http != 200 || ! $size =~ ^[1-9][0-9]*$ || ${mime%%;*} != "$expected" ]]; then
+      echo "$p HTTPS_CHECK_FAILED"
+      exit 1
+    fi
+    echo "$p $http $expected $size"
   done
 )
 ```
 
-Ожидаются четыре HTTP 200 и ненулевые размеры. По порядку типы должны быть JSON, HTML, JavaScript, JSON. Откройте `https://ocr.delta.local/v2/docs` на VDI. Проверьте отображение схем и описаний POST и GET, загрузку JS с того же узла без CDN. Не вводите ключи в RapiDoc и не нажимайте TRY. Зафиксируйте результат документации отдельно от проверки модели.
+Ожидаются четыре HTTP 200 и ненулевые размеры. По порядку типы должны быть JSON, HTML, JavaScript, JSON. При ошибке остановитесь. Не отключайте проверку TLS и не правьте hosts.
+
+В браузере VDI при подтверждённом разрешении имени откройте `https://ocr.delta.local/v2/docs`. Если имя не подтверждено, откройте **`https://10.77.95.68/v2/docs`**. Браузер должен доверять цепочке и подтвердить IP по SAN. При предупреждении сертификата остановитесь. Настройка curl на браузер не распространяется. Проверьте отображение схем и описаний POST и GET, загрузку JS с того же узла без CDN. Не вводите ключи в RapiDoc и не нажимайте TRY. Зафиксируйте результат документации отдельно от проверки модели.
 
 ## 5. Linux ВМ · подключение LiteLLM
 
@@ -634,7 +791,15 @@ PY
   getent ahostsv4 llmgate.delta.local | awk '$1!="10.77.95.88" {bad=1} END {exit (!NR || bad)}'
   sudo test -s /srv/act-pki/ca.pem
   sudo install -m 0444 /srv/act-pki/ca.pem config/gateway-ca.pem
-  code=$(curl -q -sS --noproxy '*' --max-time 15 --cacert config/gateway-ca.pem -o /dev/null -w '%{http_code}' https://llmgate.delta.local:8443/v1/models)
+  code=$(timeout 20 python3 -IBS - <<'PY'
+import http.client, ssl
+ctx = ssl.create_default_context(cafile="config/gateway-ca.pem")
+conn = http.client.HTTPSConnection("llmgate.delta.local", 8443, timeout=15, context=ctx)
+conn.request("GET", "/v1/models")
+print(conn.getresponse().status)
+conn.close()
+PY
+  )
   echo "MODELS_NO_KEY $code"
   test "$code" = 401
   test -t 0
@@ -780,11 +945,11 @@ GPU
 
 ```text
 1. Документация — дата, время с часовым поясом, оператор
-Git / Linux / Python / Docker / Compose, CPU, RAM, свободное место, DNS, NTP, порты
+Git / Linux / Python / Docker / Compose, CPU, RAM, свободное место, DNS ВМ, NTP, порты
 PREFLIGHT_OK / TRANSFER_OK с тегом, SHA-1, SHA-256 / MANIFEST_OK
 4 строки OK act-processor-… с Image ID и digest / OFFLINE RELEASE VERIFIED
 Сервис, Health, Ports для четырёх контейнеров
-DOCS_OK и 4 строки curl с VDI
+DOCS_OK и 4 строки curl с VDI через --resolve, способ просмотра (имя или IP), TLS без предупреждений
 RapiDoc в браузере, POST и GET видны, CDN не требуется — да/нет
 
 2. Процессор — дата, время с часовым поясом, оператор, тот же тег и SHA-1

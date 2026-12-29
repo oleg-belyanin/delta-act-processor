@@ -1,6 +1,6 @@
 # Карта документов проекта
 
-Актуализировано 29.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
+Актуализировано 30.12.2026. Начните с [../ONBOARDING.md](../ONBOARDING.md) — он задаёт, какие документы считать актуальными, а какие историческими.
 
 ## Входные точки (корень проекта)
 
@@ -15,7 +15,7 @@
 | Документ | Назначение |
 | --- | --- |
 | [../AGENTS.md](../AGENTS.md) | Обязательные правила работы агентов, границы изменений, данные и Git |
-| [admin-first-start.md](admin-first-start.md) | Самодостаточная инструкция для Windows VDI и Git Bash. Перенос GitHub Release, OpenAPI, API через LiteLLM и два отчёта |
+| [admin-first-start.md](admin-first-start.md) | Самодостаточная инструкция для Windows VDI и Git Bash. Обследование 0–0.3, перенос GitHub Release, проверка OpenAPI по имени или IP и API через LiteLLM |
 | [implementation-plan.md](implementation-plan.md) | Основной план реализации и ввода сервиса OCR по карточкам |
 | [plan-process.md](plan-process.md) | Формат плана и карточек, статусы, зависимости, время, расщепление и evidence |
 | [plan-testing.md](plan-testing.md) | Контуры и обязательные проверки по типу изменения |
