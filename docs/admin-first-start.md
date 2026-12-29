@@ -1,14 +1,14 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Первое обращение к администратору — выполнить только этап 0 и остановиться.** Используйте эту инструкцию из ветки main. В файле из архива и тега v2026.12.29.2 этапа 0 ещё нет. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
+**Сначала выполните только этап 0 и остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
 
 ## 0. Windows VDI · обследование до установки
 
-Откройте новое окно Git Bash из Git for Windows и вставьте блок целиком. Введите только SSH-логин оператора. Пустая строка пропускает SSH. Нужен заранее проверенный ключ хоста `ocr.delta.local` и вход по ключу или через агент. Если их ещё нет, пришлите частичную сводку. Не отключайте проверку ключа хоста.
+Откройте новое окно Git Bash из Git for Windows и вставьте блок целиком. Вводить SSH-логин, версию и хеши не нужно. SSH использует настройки для `ocr.delta.local`, по умолчанию — имя текущей учётной записи VDI. Нужен вход по ключу или через агент. При невозможности входа остальные проверки на VDI продолжатся. Ключ хоста автоматически не принимается.
 
 На ВМ выполняются только проверки чтения. Блок не устанавливает пакеты, не запускает сервисы или OCR, не применяет настройки, не читает секреты и не создаёт файлов отчёта. Вход SSH и запросы могут отражаться в штатном аудите. Проблема одной проверки не останавливает остальные.
 
-**Публикация.** После диагностики на экране появится сводка между `BEGIN_STAGE0` и `END_STAGE0`. Для отправки этой сводки в GitHub введите по скрытому запросу на VDI короткоживущий fine-grained token для `oleg-belyanin/delta-act-processor` с правом Issues на чтение и запись. Права записи кода не требуются. Нужен доступ VDI к `api.github.com:443`. Каждая успешная отправка создаёт одну публичную задачу GitHub Issues от имени владельца токена. Имя его учётной записи и время будут видны. Введите токен только если сводку можно публиковать. Введите его после приглашения GitHub Issues token. Enter без токена оставляет результат на экране. Не вставляйте секреты в команды.
+**Публикация.** После диагностики на экране появится сводка между `BEGIN_STAGE0` и `END_STAGE0`. Для отправки этой сводки в GitHub введите по скрытому запросу на VDI короткоживущий fine-grained token для `oleg-belyanin/delta-act-processor` с правом Issues на чтение и запись. Права записи кода не требуются. Нужен доступ VDI к `api.github.com:443`. Каждая успешная отправка создаёт одну публичную задачу GitHub Issues с видимым именем учётной записи и временем создания. Введите токен только если сводку можно публиковать. Введите его после приглашения GitHub Issues token. Enter без токена оставляет результат на экране. Не вставляйте секреты в команды.
 
 ```bash
 (
@@ -16,9 +16,6 @@
   trap - ERR
   export LC_ALL=C
   unset stage0_token
-  printf 'SSH login (Enter to skip): '
-  IFS= read -r login
-  printf '\n'
   repo=oleg-belyanin/delta-act-processor
   tag=v2026.12.29.2
   asset="https://github.com/$repo/releases/download/$tag/act-processor-$tag.tar.gz"
@@ -27,7 +24,7 @@
     case "$2" in OK|CHECK|UNKNOWN|MISSING|SKIP|TIMEOUT) ;; *) return ;; esac
     summary+="\n$1=$2"
   }
-  for tool in git ssh scp curl sha256sum awk; do
+  for tool in git ssh scp curl sha256sum awk mktemp; do
     if command -v "$tool" >/dev/null; then report "vdi_$tool" OK
     else report "vdi_$tool" MISSING; fi
   done
@@ -65,11 +62,11 @@
 
   remote=''
   ssh_state=SKIP
-  if [[ $login =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ ]] && command -v ssh >/dev/null; then
-    remote=$("${timer[@]}" ssh -T -F none -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  if command -v ssh >/dev/null; then
+    remote=$("${timer[@]}" ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
       -o UpdateHostKeys=no -o ConnectTimeout=8 -o ConnectionAttempts=1 \
-      -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o HostKeyAlias=ocr.delta.local \
-      -l "$login" 10.77.95.68 'bash --noprofile --norc -s' <<'VM'
+      -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ForwardAgent=no \
+      -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -p 22 ocr.delta.local 'bash --noprofile --norc -s' <<'VM'
 set +x +e +u
 export LC_ALL=C
 probe() {
@@ -213,7 +210,7 @@ VM
 ) 2>/dev/null || :
 ```
 
-**На этом остановитесь.** При `GH_CREATED` результат уже находится в Issues репозитория. Снимок экрана и письмо не нужны. При `GH_UNCONFIRMED` проверьте список Issues перед повтором, чтобы не создать дубликат. При `GH_HTTP=401/403/404` проверьте доступ токена к репозиторию и Issues. При `GH_SKIPPED`, `GH_TOKEN_FORMAT` или сбое отправки передайте только текст между маркерами по внутреннему каналу. Не копируйте приглашения оболочки, логи или ключи. Для нового прогона запустите весь блок повторно.
+**На этом остановитесь.** При `GH_CREATED` результат уже находится в Issues репозитория. Снимок экрана и письмо не нужны. При `GH_UNCONFIRMED` проверьте список Issues перед повтором, чтобы не создать дубликат. При `GH_HTTP=401/403/404` проверьте доступ токена к репозиторию и Issues. При `GH_SKIPPED`, `GH_TOKEN_FORMAT` или сбое отправки сохраните только текст между маркерами внутри контура. Не копируйте приглашения оболочки, логи или ключи. Для нового прогона запустите весь блок повторно.
 
 `OK` означает, что выполнен указанный тест. `CHECK` требует разбирательства, `UNKNOWN` — результат не установлен, `MISSING` — нет команды, `TIMEOUT` — истекло время, `SKIP` — нет доступа или не выполнена зависимость. Отчёт не содержит сырых ответов, логинов, адресов, имён контейнеров, путей или версий ПО на стенде.
 
@@ -224,25 +221,34 @@ VM
 
 ## После разбора этапа 0
 
-После подтверждения готовности выполните шаги 1–4 и пришлите отчёт о документации. Ключ LiteLLM можно получить позже. Затем проверьте обработку на базовой Qwen3.8 по шагам 5–6 и пришлите отчёт о процессоре. Используйте только синтетические данные из команд. Рабочие акты на этот стенд не отправляйте.
+Если `ssh_session` отличается от `OK`, проверьте профиль и доверие в Git Bash. Команды показывают локальные настройки, отпечатки уже известных открытых ключей и результат входа. Вывод остаётся на VDI. При отличающемся имени пользователя нужен настроенный параметр `User` для `ocr.delta.local`.
 
-На Windows VDI нужны браузер и Git Bash из Git for Windows. Docker, Python и права на запуск контейнеров нужны на Linux ВМ. Копируйте каждый блок целиком. В шагах 1–6 при ошибке остановитесь и перейдите к разделу «Что прислать». Не включайте трассировку команд и не отключайте проверку TLS и SSH.
+```bash
+ssh -G -o Hostname=10.77.95.68 -p 22 ocr.delta.local | awk '$1=="user" || $1=="hostname" || $1=="port"'
+ssh-keygen -F ocr.delta.local -l
+ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+  -o ForwardAgent=no -o ConnectTimeout=8 -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
+  -p 22 ocr.delta.local 'id -un && echo SSH_OK'
+```
+
+При первом входе нужен доверенный ключ хоста или SSH-УЦ. Если его нет, в **доверенной консоли ВМ** команда `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` показывает отпечаток открытого ключа. Для первоначальной регистрации на VDI вне этапа 0 выполните `ssh -o ClearAllForwardings=yes -o ForwardAgent=no -o StrictHostKeyChecking=ask -o HostKeyAlgorithms=ssh-ed25519 -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -p 22 ocr.delta.local true`. Подтверждайте только полное совпадение SHA256 с консолью. Без независимой проверки оставьте `SSH_UNVERIFIED`. При смене ключа не удаляйте старую запись. После успешного входа повторите этап 0.
+
+Когда ВМ готова, выполните шаги 1–4 для документации, затем 5–6 для процессора. При отсутствии ключа LiteLLM остановитесь после шага 4. Используйте только синтетические данные. На VDI нужны Git Bash и браузер, на Linux ВМ — Docker, Python и права на запуск контейнеров. В шагах 1–6 при ошибке остановитесь и зафиксируйте результат в разделе «Результаты шагов 1–6». Не включайте трассировку команд и не отключайте проверку TLS и SSH.
 
 ## 1. Windows VDI · Git Bash · проверка доступа
 
-Получите у владельца выпуска по доверенному каналу тег вида `vYYYY.MM.DD.N`, полный SHA-1 коммита (40 строчных hex) и SHA-256 архива (64 строчных hex). У инфраструктуры получите SSH-логин и отпечаток ключа хоста. При первом подключении сверьте отпечаток до подтверждения. Для доступа к GitHub используйте штатный вход в браузере или Git Credential Manager. Токены в URL и команды не вставляйте.
+Тег `v2026.12.29.2` закреплён в командах. Для чтения публичного GitHub токен не нужен. Ветка `main` обновляется отдельно от тега. Нужна доверенная копия инструкции, поскольку и она, и архив размещены на GitHub.
 
 ```bash
-set +x
-repo=https://github.com/oleg-belyanin/delta-act-processor.git
 (
   set -euo pipefail
-  read -rp 'SSH login: ' login
-  host="$login@ocr.delta.local"
-  for x in git ssh scp curl sha256sum awk; do command -v "$x" >/dev/null; done
+  for x in git ssh scp curl sha256sum awk mktemp; do command -v "$x" >/dev/null; done
   git --version
-  git ls-remote --exit-code "$repo" HEAD
-  ssh "$host" 'set -e
+  GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
+    https://github.com/oleg-belyanin/delta-act-processor.git refs/tags/v2026.12.29.2
+  ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+    -o ForwardAgent=no -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
+    -o ConnectTimeout=8 -p 22 ocr.delta.local 'set -e
     uname -sm
     nproc
     free -h
@@ -260,57 +266,69 @@ repo=https://github.com/oleg-belyanin/delta-act-processor.git
 )
 ```
 
-Ожидаются 40 hex и HEAD (информация о доступе), Linux x86_64, 8 vCPU, 32 ГБ RAM, SSD 500 ГБ с местом под распаковку и Docker, Python 3.12, Docker с `load --platform`, Compose ≥2.20 с `up --wait`, NTP=yes, адрес `10.77.95.68`, только заголовок списка портов и `PREFLIGHT_OK`. Проверьте свободное место также на разделе данных Docker. Нужны Bash, sudo, tar, curl, iproute2 и coreutils на ВМ. При существующей установке или занятых портах не продолжайте.
+Ожидаются SHA-1 и refs/tags/v2026.12.29.2, Linux x86_64, 8 vCPU, 32 ГБ RAM, SSD 500 ГБ с местом под распаковку и Docker, Python 3.12, Docker с `load --platform`, Compose ≥2.20 с `up --wait`, NTP=yes, адрес `10.77.95.68`, только заголовок списка портов и `PREFLIGHT_OK`. Проверьте свободное место также на разделе данных Docker. Нужны Bash, sudo, tar, curl, iproute2 и coreutils на ВМ. При существующей установке или занятых портах не продолжайте.
 
 Сеть должна разрешать VDI → GitHub и загрузку вложений Releases в окно передачи, VDI → ВМ по SSH 22 и HTTPS 443. На ВМ разрешены только согласованные клиенты, 80 для перенаправления, 443 для HTTPS. Запрещены внешний интернет у runtime, публикация БД и внутренних портов приложения. Для первичной передачи GitLab, Harbor и Artifact Keeper не нужны.
 
 ## 2. Windows VDI · Git Bash · перенос
 
-В браузере откройте `https://github.com/oleg-belyanin/delta-act-processor`, выберите **Releases → согласованный тег → Assets**. В папку Downloads скачайте два вложения `act-processor-<тег>.tar.gz` и `act-processor-<тег>.tar.gz.sha256`. Автоматические Source code ZIP и tar.gz не содержат Docker-образов. Если вложений нет, сообщите владельцу и остановитесь.
-
-В том же Git Bash выполните блок. Если папка загрузок перенаправлена, замените `$HOME/Downloads` на её путь в формате Git Bash, например `/c/Transfer`.
+Блок сам находит коммит тега через Git, скачивает архив с образами и файл SHA-256 из GitHub Releases в новый временный каталог VDI и сверяет их со значениями проверенного выпуска. Исходники ZIP и tar.gz из раздела Source code не используются. При любой ошибке скачивания или сравнения передача не начинается.
 
 ```bash
 (
   set -euo pipefail
-  cd "$HOME/Downloads"
-  read -rp 'SSH login: ' login
-  host="$login@ocr.delta.local"
-  read -rp 'VERSION: ' v
-  read -rp 'Commit SHA-1: ' rev
-  read -rp 'Bundle SHA-256: ' sum
-  [[ $v =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ ]]
-  [[ $rev =~ ^[0-9a-f]{40}$ && $sum =~ ^[0-9a-f]{64}$ ]]
-  refs=$(git ls-remote --exit-code "$repo" "refs/tags/$v" "refs/tags/$v^{}")
+  umask 077
+  repo=oleg-belyanin/delta-act-processor
+  v=v2026.12.29.2
+  rev=f7a4de58d29ab39cdb885daf6d1ec003ea2963a6
+  sum=c4bd9f8830660e7cf5207315655d71d79ab2ecf8285f1c6ad28108c8921cf5db
+  refs=$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
+    "https://github.com/$repo.git" "refs/tags/$v" "refs/tags/$v^{}")
   commit=$(awk -v t="refs/tags/$v" '$2==t {a=$1} $2==t"^{}" {b=$1} END{print b?b:a}' <<<"$refs")
-  test "$commit" = "$rev"
+  [[ $commit == "$rev" ]] || { echo TAG_MISMATCH; exit 1; }
   b="act-processor-$v.tar.gz"
-  test "$(awk 'NR==1 {print $1}' "$b.sha256")" = "$sum"
+  work=$(mktemp -d)
+  cd "$work"
+  for f in "$b.sha256" "$b"; do
+    curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 1800 \
+      -o "$f" "https://github.com/$repo/releases/download/$v/$f"
+  done
+  [[ $(cat "$b.sha256") == "$sum  $b" ]] || { echo CHECKSUM_MISMATCH; exit 1; }
   printf '%s  %s\n' "$sum" "$b" | sha256sum -c -
-  ssh "$host" 'umask 077; mkdir act-inbox'
-  scp "./$b" "./$b.sha256" "$host:act-inbox/"
-  printf '%s\n' "$v" "$rev" "$sum" | ssh "$host" 'umask 077; cat >act-inbox/expected'
+  host=ocr.delta.local
+  opts=(-o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no
+        -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o Port=22 -o ConnectTimeout=8)
+  ssh "${opts[@]}" "$host" 'umask 077; mkdir act-inbox'
+  scp "${opts[@]}" "./$b" "./$b.sha256" "$host:act-inbox/"
   echo "TRANSFER_OK $v $rev $sum"
 )
 ```
 
-Дождитесь `OK` и `TRANSFER_OK`. Проверяется коммит тега, для аннотированного тега используется строка с `^{}`. Если `act-inbox` уже существует, не перезаписывайте его. При обрыве согласуйте новый пустой каталог.
+Дождитесь `OK` и `TRANSFER_OK`. Если каталог `act-inbox` существует, команда `mkdir` остановит перенос без перезаписи. При обрыве проверьте уже доставленные файлы в начале шага 3. Не распаковывайте неполный архив.
 
 ## 3. Linux ВМ · проверка выпуска и запуск без модели
 
-Откройте **второе окно** Git Bash, подключитесь командой `ssh ЛОГИН@ocr.delta.local`, заменив ЛОГИН. Все блоки Linux выполняйте в Bash этой SSH-сессии. Вводите пароль sudo только при штатном запросе. До запуска PKI должна разместить на ВМ в защищённом каталоге `/srv/act-pki` файлы `server.crt` (полная цепочка, SAN ocr.delta.local и 10.77.95.68) и соответствующий `server.key` для nginx. Установите доверие к УЦ на ВМ и VDI через администратора PKI. Не передавайте ключ через GitHub или VDI.
+Откройте **второе окно** Git Bash и подключитесь к ВМ.
+
+```bash
+ssh -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no \
+  -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 -p 22 ocr.delta.local
+```
+
+Следующие блоки Linux выполняйте в Bash этой SSH-сессии. Пароль sudo вводите только при штатном запросе. До распаковки проверяются наличие цепочки и ключа nginx в `/srv/act-pki` и целостность архива. Для HTTPS нужны SAN `ocr.delta.local` и `10.77.95.68`, соответствующий закрытый ключ и доверие к УЦ на ВМ и VDI. При отсутствии PKI остановитесь. Секреты из Git не загружаются.
 
 ```bash
 (
   set -euo pipefail
+  sudo test -s /srv/act-pki/server.crt
+  sudo test -s /srv/act-pki/server.key
   cd "$HOME/act-inbox"
-  mapfile -t ids < expected
-  v=${ids[0]} rev=${ids[1]} sum=${ids[2]}
-  [[ $v =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ ]]
-  [[ $rev =~ ^[0-9a-f]{40}$ && $sum =~ ^[0-9a-f]{64}$ ]]
+  v=v2026.12.29.2
+  rev=f7a4de58d29ab39cdb885daf6d1ec003ea2963a6
+  sum=c4bd9f8830660e7cf5207315655d71d79ab2ecf8285f1c6ad28108c8921cf5db
   d="act-processor-$v"
   b="$PWD/$d.tar.gz"
-  test "$(awk 'NR==1 {print $1}' "$b.sha256")" = "$sum"
+  [[ $(cat "$b.sha256") == "$sum  $d.tar.gz" ]] || { echo CHECKSUM_MISMATCH; exit 1; }
   printf '%s  %s\n' "$sum" "$b" | sha256sum -c -
   test ! -e "$d"
   tar -xzf "$b"
@@ -332,7 +350,7 @@ PY
 )
 ```
 
-Продолжайте только после `MANIFEST_OK`, четырёх строк `OK act-processor-...` с Image ID и digest, `OFFLINE RELEASE VERIFIED`. Дальше используется отдельный проект `act-first`. Убедитесь, что проекта и его томов ещё нет. Команды рассчитаны на выделенную ВМ с обычным Docker без переназначения UID. Значения секретов генерируются на ВМ, не выводятся. Передайте их на хранение по принятой процедуре управления секретами.
+Продолжайте только после `MANIFEST_OK`, четырёх строк `OK act-processor-...` с Image ID и digest, `OFFLINE RELEASE VERIFIED`. Дальше используется отдельный проект `act-first`. Убедитесь, что проекта и его томов ещё нет. Команды рассчитаны на выделенную ВМ с обычным Docker без переназначения UID. Значения секретов генерируются на ВМ, не выводятся. Храните их только внутри контура по правилам управления секретами.
 
 ```bash
 set +x
@@ -416,13 +434,13 @@ PY
 )
 ```
 
-Ожидаются четыре HTTP 200 и ненулевые размеры. По порядку типы должны быть JSON, HTML, JavaScript, JSON. Откройте `https://ocr.delta.local/v2/docs` на VDI. Проверьте отображение схем и описаний POST и GET, загрузку JS с того же узла без CDN. Не вводите ключи в RapiDoc и не нажимайте TRY. Сообщите первый результат, даже если доступ к модели ещё не выдан.
+Ожидаются четыре HTTP 200 и ненулевые размеры. По порядку типы должны быть JSON, HTML, JavaScript, JSON. Откройте `https://ocr.delta.local/v2/docs` на VDI. Проверьте отображение схем и описаний POST и GET, загрузку JS с того же узла без CDN. Не вводите ключи в RapiDoc и не нажимайте TRY. Зафиксируйте результат документации отдельно от проверки модели.
 
 ## 5. Linux ВМ · подключение LiteLLM
 
-Попросите владельца платформы включить для отдельного виртуального ключа OCR **только `qwen3.8`** без thinking и без внешнего fallback. Нужна активная нода Qwen3.8-27B FP8 с поддержкой изображений. Получите ключ через защищённый канал. Не используйте мастер-ключ LiteLLM, ключ vLLM или входящий ключ Стройбата. `qwen3.8-ocr` зарезервирован для конечного варианта после обучения и приёмки LoRA.
+Для шага 5 нужен действующий виртуальный ключ OCR из защищённого хранилища. Разрешена **только `qwen3.8`** без thinking и внешнего fallback. Требуется активная Qwen3.8-27B FP8 с поддержкой изображений. Мастер-ключ LiteLLM, ключ vLLM и входящий ключ Стройбата не подходят. `qwen3.8-ocr` зарезервирован для конечного варианта после обучения и приёмки LoRA.
 
-Сетевая команда подтверждает разрешение OCR → `llmgate.delta.local` (10.77.95.88) по HTTPS 8443 и запрет прямого соединения OCR → `llm.delta.local:8000`. Попросите номер подтверждения правила запрета. Не открывайте прямой маршрут к GPU. PKI размещает на ВМ `/srv/act-pki/ca.pem` с доверенными УЦ шлюза и OCR без закрытых ключей. Из контейнера api должны разрешаться оба имени и быть доступны HTTPS шлюза и собственный вход nginx на 443 для проверки.
+Блок проверяет DNS, наличие файла УЦ шлюза и OCR, TLS на `llmgate.delta.local:8443`, отказ без ключа и список моделей с ключом из контейнера api. Прямой маршрут OCR → `llm.delta.local:8000` запрещён. Статус запрета берётся из действующей сетевой политики. Если подтверждение недоступно, зафиксируйте `GPU_POLICY_UNKNOWN`. Доступность шлюза сама по себе запрет не доказывает. Без разрешённого маршрута, доверенных УЦ или ключа оставьте сервис в режиме шага 4.
 
 Выполните один раз в той же SSH-сессии. Если нужно вставить блок из буфера обмена, дождитесь запроса ключа перед его вводом. Будет короткое прерывание документации при пересоздании api и nginx. Ключ вводите только по скрытому запросу. Не вставляйте его в текст команды.
 
@@ -430,9 +448,10 @@ PY
 (
   set -euo pipefail
   cd /srv/act-first
-  getent ahostsv4 llmgate.delta.local | cut -d' ' -f1 | sort -u
+  getent ahostsv4 llmgate.delta.local | awk '$1!="10.77.95.88" {bad=1} END {exit (!NR || bad)}'
+  sudo test -s /srv/act-pki/ca.pem
   sudo install -m 0444 /srv/act-pki/ca.pem config/gateway-ca.pem
-  code=$(curl -sS --max-time 15 --cacert config/gateway-ca.pem -o /dev/null -w '%{http_code}' https://llmgate.delta.local:8443/v1/models)
+  code=$(curl -q -sS --noproxy '*' --max-time 15 --cacert config/gateway-ca.pem -o /dev/null -w '%{http_code}' https://llmgate.delta.local:8443/v1/models)
   echo "MODELS_NO_KEY $code"
   test "$code" = 401
   test -t 0
@@ -446,7 +465,7 @@ with Path(".env").open("r+") as f:
         raise SystemExit("ALREADY_CONFIGURED")
     key = getpass.getpass("LiteLLM OCR key: ")
     if not re.fullmatch(r"[A-Za-z0-9._~-]+", key):
-        raise SystemExit("KEY_FORMAT_CHECK_WITH_OWNER")
+        raise SystemExit("KEY_FORMAT_ERROR")
     f.seek(0, os.SEEK_END)
     f.write("LLM_GATEWAY_CA_CERT=/app/config/gateway-ca.pem\nLLM_GATEWAY_API_KEY=" + key + "\n")
 PY
@@ -470,11 +489,11 @@ PY
 )
 ```
 
-Первый запрос без ключа должен вернуть `MODELS_NO_KEY 401`. Если шлюз возвращает другой код отказа, уточните его у владельца до продолжения. Контрольная точка с ключом — `MODELS_HTTP 200` и `MODEL_OK qwen3.8 TLS_OK`. Повторите шаг 4. Если ключ уже записан, не добавляйте его второй раз.
+Первый запрос без ключа должен вернуть `MODELS_NO_KEY 401`. При другом коде сохраните `MODELS_NO_KEY` с фактическим значением и остановитесь до ввода ключа. Контрольная точка с ключом — `MODELS_HTTP 200` и `MODEL_OK qwen3.8 TLS_OK`. Повторите шаг 4. Если ключ уже записан, не добавляйте его второй раз.
 
 ## 6. Linux ВМ · проверка API с двумя синтетическими страницами
 
-Запускайте после шага 5. Команда из контейнера api обращается к HTTPS nginx по имени сервиса, использует входящий ключ только внутри процесса и создаёт одно новое тестовое задание. Ключ модели использует сам процессор. Ко времени прогона попросите владельца LiteLLM подтвердить по учёту успешные запросы `POST /v1/chat/completions` от клиента OCR на внутреннюю `qwen3.8`, версию vLLM, ревизию модели и отсутствие внешнего маршрута. Тела запросов и ответов не нужны.
+Запускайте после шага 5. Команда из контейнера api обращается к HTTPS nginx по имени сервиса, использует входящий ключ только внутри процесса и создаёт одно новое тестовое задание. Ключ модели использует сам процессор. Время начала и окончания в UTC нужно для сопоставления с учётом шлюза. Тела запросов и ответов в отчёт не входят.
 
 ```bash
 compose_first exec -T api python - <<'PY'
@@ -528,6 +547,7 @@ with httpx.Client(base_url="https://ocr.delta.local", verify=tls, timeout=30, tr
             check(j["verification_status"] in ("ACCEPTED","REJECTED","PENDING_REVIEW"), "RESULT_ERROR")
             print("GET_HTTP 200 COMPLETED PROCESSED=2", j["verification_status"],
                   "seconds", round(time.monotonic()-started))
+            print("END", datetime.now(timezone.utc).isoformat())
             break
         check(state in ("QUEUED","PROCESSING"), "JOB_FAILED")
         time.sleep(5)
@@ -536,11 +556,44 @@ with httpx.Client(base_url="https://ocr.delta.local", verify=tls, timeout=30, tr
 PY
 ```
 
-Успех обработки — `POST_HTTP 202`, затем `GET_HTTP 200 COMPLETED PROCESSED=2` и подтверждение от шлюза. На тестовых страницах допустимы REJECTED и PENDING_REVIEW. Это проверка маршрута и завершения обработки, точность OCR по ней не оценивается. При таймауте не создавайте дубликат, передайте тестовый идентификатор.
+Успех обработки — `POST_HTTP 202`, затем `GET_HTTP 200 COMPLETED PROCESSED=2` и подтверждение от шлюза. На тестовых страницах допустимы REJECTED и PENDING_REVIEW. Это проверка маршрута и завершения обработки, точность OCR по ней не оценивается. При таймауте сохраните тестовый идентификатор и не создавайте дубликат.
 
-## Что прислать после шагов 1–6
+### Проверка со стороны платформы
 
-Сводка этапа 0 отправляется отдельно из первого блока. Передайте результаты по согласованному внутреннему каналу. Скопируйте **только** перечисленные строки и заполните пропуски. Если шаг не состоялся, укажите причину вместо OK.
+Только при имеющемся административном доступе с **VDI**, сразу после теста выполните блок в Git Bash. Он считает успешные вызовы от IP OCR за последние 15 минут на nginx шлюза и проверяет версию vLLM и ревизию модели на целевой ноде. Журналы остаются на шлюзе. Соединения с GPU из OCR нет.
+
+```bash
+(
+  opts=(-T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no
+        -o ForwardAgent=no -o ConnectTimeout=8)
+  ssh "${opts[@]}" llmgate.delta.local 'bash -seuo pipefail' <<'GATE' || echo GATEWAY_UNKNOWN
+nginx=$(docker ps -q --filter label=com.docker.compose.project=llm-gateway --filter label=com.docker.compose.service=nginx)
+[[ $nginx =~ ^[0-9a-f]+$ ]]
+docker logs --since 15m "$nginx" 2>/dev/null |
+  awk '$1=="10.77.95.68" && $6=="\"POST" && $7=="/v1/chat/completions" && $9==200 {n++}
+       END {print "OCR_CHAT_HTTP_200_15M", n+0}'
+GATE
+  ssh "${opts[@]}" llm.delta.local 'bash -seuo pipefail' <<'GPU' || echo VLLM_UNKNOWN
+node=$(docker ps -q --filter label=com.docker.compose.project=llm-gpu-node --filter label=com.docker.compose.service=vllm-qwen)
+[[ $node =~ ^[0-9a-f]+$ ]]
+docker exec -i "$node" python3 -B - <<'PY'
+from importlib.metadata import version
+from pathlib import Path
+import re
+print("VLLM", version("vllm"))
+args = Path("/proc/1/cmdline").read_bytes().split(b"\0")
+revs = [a.rsplit(b"/", 1)[-1] for a in args if re.fullmatch(rb"/models/revisions/[^/]+/[^/]+/[0-9a-f]{40}", a)]
+print("QWEN_REVISION", revs[0].decode() if len(revs) == 1 else "UNKNOWN")
+PY
+GPU
+)
+```
+
+Счётчик nginx не различает ключи и параллельные задания. При NAT, другом формате журнала или отсутствии данных он может быть нулевым. Сопоставьте интервал `START`–`END` с доступной статистикой LiteLLM по ключу OCR, модели и внутреннему маршруту. Если нет доступа к статистике, сведениям о маршруте, сетевой политике или версии, отметьте соответствующие поля `UNKNOWN`. Приёмка процессора остаётся открытой до проверки этих данных.
+
+## Результаты шагов 1–6
+
+В GitHub публикуется только сводка этапа 0. Внутри контура сохраните следующие результаты. Если шаг не состоялся, укажите причину вместо OK.
 
 ```text
 1. Документация — дата, время с часовым поясом, оператор
@@ -552,14 +605,14 @@ DOCS_OK и 4 строки curl с VDI
 RapiDoc в браузере, POST и GET видны, CDN не требуется — да/нет
 
 2. Процессор — дата, время с часовым поясом, оператор, тот же тег и SHA-1
-Номер подтверждения запрета прямого GPU, версия vLLM, ревизия Qwen3.8
+Статус правила запрета прямого доступа к GPU, версия vLLM, ревизия Qwen3.8
 MODELS_NO_KEY / MODELS_HTTP / MODEL_OK / повтор шага 4
 START с тестовым ID / AUTH_OK / POST_HTTP / GET_HTTP со статусами и длительностью
-LiteLLM — число успешных вызовов OCR на qwen3.8 за интервал, внутренний маршрут подтверждён да/нет
+OCR_CHAT_HTTP_200_15M / LiteLLM — число успешных вызовов OCR на qwen3.8 за интервал, внутренний маршрут подтверждён да/нет
 
 Сбой — номер шага, VDI или ВМ, время, код выхода, HTTP-код или краткий тип ошибки
 ```
 
-При ошибке сразу выполните `echo "$?"` в той же оболочке. Для диагностики контейнеров используйте на ВМ `compose_first ps --format 'table {{.Service}}\t{{.Health}}\t{{.Ports}}'`. При несовпадении хешей, ошибке TLS, 401/403 с ключом, 429 или 5xx передайте номер шага соответствующему владельцу выпуска, PKI или шлюза. Не отправляйте скриншоты, полные журналы, `docker inspect`, раскрытый Compose, переменные окружения, ключи, пароли, PEM, фото, запросы или ответы API. Не размещайте подробные отчёты шагов 1–6 на GitHub.
+При ошибке сразу выполните `echo "$?"` в той же оболочке. Для диагностики контейнеров используйте на ВМ `compose_first ps --format 'table {{.Service}}\t{{.Health}}\t{{.Ports}}'`. При несовпадении хешей, ошибке TLS, 401/403 с ключом, 429 или 5xx остановите текущий шаг и запишите только тип ошибки и код. Не отправляйте скриншоты, полные журналы, `docker inspect`, раскрытый Compose, переменные окружения, ключи, пароли, PEM, фото, запросы или ответы API. Не размещайте подробные отчёты шагов 1–6 на GitHub.
 
 Для согласованной остановки этого стенда выполните на ВМ `compose_first stop`. Для возврата той же конфигурации после освобождения портов выполните `compose_first up -d --no-build --pull never --wait --wait-timeout 240` и повторите шаг 4. Не удаляйте тома и не запускайте повторно первичную установку поверх существующих данных.

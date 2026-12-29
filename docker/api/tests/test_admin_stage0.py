@@ -20,6 +20,7 @@ echo PRIVATE_MUST_NOT_LEAK >&2
 case "${0##*/}" in
   ssh)
     [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *BatchMode=yes* ]] || exit 99
+    [[ "$*" == *"ocr.delta.local bash"* && "$*" != *" -l "* ]] || exit 99
     echo PRIVATE_MUST_NOT_LEAK
     echo 'cpu8=OK PRIVATE_MUST_NOT_LEAK'
     case "$SCENARIO" in
@@ -71,10 +72,12 @@ esac
 '''
 
 
-def run_block(tmp_path, scenario, token=TOKEN, login="private.login"):
+def run_block(tmp_path, scenario, token=TOKEN):
     for name in ("bash", "timeout", "grep", "awk", "tr", "uname"):
         (tmp_path / name).symlink_to(shutil.which(name))
     for name in "ssh scp curl git nslookup ss df getent docker python3 nproc timedatectl systemctl".split():
+        if scenario == "no_ssh" and name == "ssh":
+            continue
         if scenario == "missing" and name in ("docker", "python3"):
             continue
         stub = tmp_path / name
@@ -84,7 +87,7 @@ def run_block(tmp_path, scenario, token=TOKEN, login="private.login"):
     result = subprocess.run(
         ["/bin/bash", "--noprofile", "--norc", "-eu", "-c", BLOCK], cwd=tmp_path, timeout=15,
         env={"PATH": str(tmp_path), "HOME": str(tmp_path), "SCENARIO": scenario, "REPORT": str(report)},
-        text=True, input=f"{login}\n{token}\n", capture_output=True, check=True,
+        text=True, input=f"{token}\n", capture_output=True, check=True,
     )
     assert result.stderr == ""
     output = result.stdout
@@ -106,6 +109,7 @@ def test_stage0_one_block_and_read_only_vm():
     subprocess.run(["bash", "-n"], input=remote, text=True, check=True)
     assert not re.search(r"\b(install|mkdir|touch|rm|restart|start|pull|exec|chmod|chown|tee)\b", remote)
     assert "stage0_token" not in remote and "api.github.com" not in remote
+    assert "login" not in BLOCK and "UpdateHostKeys=no" in BLOCK
     assert ".env" not in BLOCK and "StrictHostKeyChecking=yes" in BLOCK
 
 
@@ -134,5 +138,5 @@ def test_stage0_continues_on_errors(tmp_path, scenario, expected):
 
 @pytest.mark.parametrize("token,status", [("", "GH_SKIPPED"), ("invalid", "GH_TOKEN_FORMAT")])
 def test_stage0_local_only(tmp_path, token, status):
-    out = run_block(tmp_path, "online", token, login="")
+    out = run_block(tmp_path, "no_ssh", token)
     assert "ssh_session=SKIP" in out and "END_STAGE0" in out and status in out
