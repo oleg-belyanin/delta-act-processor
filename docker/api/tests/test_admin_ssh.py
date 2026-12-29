@@ -19,6 +19,10 @@ case "${0##*/}" in
         echo PRIVATE_SENTINEL > "$6"
         echo 'ssh-ed25519 TEST_PUBLIC act-ocr-vdi' > "$6.pub" ;;
       -y) echo 'ssh-ed25519 TEST_PUBLIC' ;;
+      -F)
+        [[ $3 == -l && $4 == -E && $5 == sha256 ]] || exit 98
+        [[ $CASE == known ]] || exit 1
+        echo "saved-$2" ;;
       -lf) if [[ $2 == - ]]; then read -r line; [[ $line == 'ssh-ed25519 TEST_PUBLIC' ]]; fi ;;
       *) exit 98 ;;
     esac ;;
@@ -26,7 +30,9 @@ case "${0##*/}" in
     [[ "$*" == *"User=test.operator"* && "$*" == *"ForwardAgent=no"* ]] || exit 98
     if [[ "$*" == *'BatchMode=no'* ]]; then
       [[ "$*" == *StrictHostKeyChecking=ask* && "$*" == *PubkeyAuthentication=no* ]] || exit 98
-      [[ $CASE != denied ]] || exit 255
+      [[ "$*" == *"HostKeyAlias=ocr.delta.local"* && "$*" == *"Hostname=10.77.95.68"* &&
+         "$*" == *"FingerprintHash=sha256"* && "$*" == *"UpdateHostKeys=no"* ]] || exit 98
+      [[ $CASE != denied && $CASE != changed ]] || exit 255
       export HOME="$VM"
       cd "$HOME"
       exec bash -c "${!#}"
@@ -115,3 +121,15 @@ def test_load_key_and_reuse_options(ssh_env, agent_rc):
     assert str(key) in result.stdout
     assert trace.read_text().splitlines() == ["created"] + ["agent"] * (agent_rc == 2) + ["loaded"]
     assert "SSH_KEY_CHECK" in run(ACTIVATE, scenario="untrusted").stdout
+
+
+def test_first_contact_is_manual_and_only_in_registration(ssh_env):
+    run, _, authorized, _ = ssh_env
+    assert "консол" not in DOC.lower() and "TOFU" in DOC
+    assert DOC.count("StrictHostKeyChecking=ask") == 1
+    assert not re.search(r"StrictHostKeyChecking=(?:no|off|accept-new)|ssh-keyscan|ssh-keygen -R", DOC)
+    assert "StrictHostKeyChecking=yes" in ACTIVATE
+    assert run(scenario="changed").returncode == 255 and not authorized.exists()
+    result = run(scenario="known")
+    assert result.returncode == 0
+    assert "saved-ocr.delta.local" in result.stdout and "saved-10.77.95.68" in result.stdout
