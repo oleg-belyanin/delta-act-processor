@@ -56,6 +56,9 @@ case "${0##*/}" in
     else exit 99; fi ;;
   ssh|scp)
     echo "${0##*/}" >> "$TRACE"
+    if [[ $CASE == key ]]; then
+      [[ "$*" == *"User=test.operator"* && "$*" == *"IdentitiesOnly=yes"* ]] || exit 99
+    fi
     [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *BatchMode=yes* &&
        "$*" == *UpdateHostKeys=no* && "$*" == *ForwardAgent=no* ]] || exit 99
     case "$*" in
@@ -94,9 +97,10 @@ def run(tmp_path, block, scenario):
     return result, trace.read_text().splitlines() if trace.exists() else []
 
 
-@pytest.mark.parametrize("scenario", ["simple", "annotated"])
+@pytest.mark.parametrize("scenario", ["simple", "annotated", "key"])
 def test_transfer(tmp_path, scenario):
-    result, trace = run(tmp_path, TRANSFER, scenario)
+    profile = "ocr_ssh=(-o User=test.operator -o IdentitiesOnly=yes)\n" if scenario == "key" else ""
+    result, trace = run(tmp_path, profile + TRANSFER, scenario)
     assert result.returncode == 0 and trace == ["ssh", "scp"]
     assert f"TRANSFER_OK {TAG} {REV} {TEST_SUM}" in result.stdout
 

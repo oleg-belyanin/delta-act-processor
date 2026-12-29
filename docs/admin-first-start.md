@@ -1,10 +1,96 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Сначала выполните только этап 0 и остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
+**Сначала проверьте доступ по SSH. Выполните только обследование этапа 0 и остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
+
+## Подготовка SSH · Git Bash на Windows VDI
+
+Если вход по ключу на `ocr.delta.local` уже работает без запроса пароля, переходите к этапу 0. Для новой VDI выполните А и Б. В новом окне с уже установленным ключом достаточно Б. Используйте личный профиль Windows и OpenSSH из Git for Windows. Не смешивайте его с агентом из PowerShell. Логин нужен от Linux ВМ, он может отличаться от логина VDI.
+
+### А. Один раз · создание и регистрация ключа
+
+**Это отдельное изменение доступа вне этапа 0.** Блок создаёт пару ключей Ed25519 на VDI, при первом подключении может записать проверенный ключ хоста в `known_hosts` и добавляет только открытый ключ в `~/.ssh/authorized_keys` текущей Linux-учётной записи. Выполняйте только при наличии права на изменение этой записи и действующего входа по паролю или клавиатурной аутентификации. При запрете этих способов не меняйте настройки sshd. Без первоначального доступа можно выполнить этап 0 с частичной сводкой.
+
+При первом подключении заранее выполните в **доверенной консоли Linux ВМ** команду `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. В запросе SSH на VDI сверьте весь отпечаток `SHA256:…`. При расхождении или отсутствии независимого подтверждения отмените вход. Не удаляйте старый ключ хоста. При уже известном ключе запрос может отсутствовать.
+
+Вставьте блок целиком в Git Bash. На запрос `Linux user` введите имя пользователя ВМ. При создании ключа дважды введите непустую защитную фразу. Для сверки пары ключей потребуется повторить её. Затем введите пароль Linux только в штатном запросе SSH. Пароль и фраза не отображаются. Не вставляйте их в команды или GitHub.
+
+```bash
+set +x
+(
+  set -euo pipefail
+  umask 077
+  for tool in ssh ssh-keygen ssh-agent ssh-add awk; do command -v "$tool" >/dev/null; done
+  IFS= read -rp 'Linux user: ' user
+  [[ $user =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ ]] || { echo SSH_USER_INVALID; exit 1; }
+  key="$HOME/.ssh/act-ocr-vdi"
+  mkdir -p "$HOME/.ssh"
+  if [[ -L $key || -L $key.pub ]]; then echo SSH_KEY_PATH_CHECK; exit 1; fi
+  if [[ ! -e $key && ! -e $key.pub ]]; then
+    ssh-keygen -t ed25519 -a 64 -f "$key" -C act-ocr-vdi
+  fi
+  [[ -s $key && -s $key.pub ]] || { echo SSH_KEY_PAIR_INCOMPLETE; exit 1; }
+  IFS=" " read -r kind data label < "$key.pub"
+  [[ $kind == ssh-ed25519 && $label == act-ocr-vdi ]] || { echo SSH_PUBLIC_KEY_INVALID; exit 1; }
+  actual=$(ssh-keygen -y -f "$key" | awk '{print $1, $2}')
+  [[ $actual == "$kind $data" ]] || { echo SSH_KEY_MISMATCH; exit 1; }
+  ssh-keygen -lf "$key.pub"
+  ssh -T -o "User=$user" -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -p 22 \
+    -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=ask -o UpdateHostKeys=no \
+    -o ClearAllForwardings=yes -o ForwardAgent=no -o ControlPath=none -o ConnectTimeout=10 \
+    -o BatchMode=no -o PreferredAuthentications=keyboard-interactive,password \
+    -o PubkeyAuthentication=no ocr.delta.local 'set -eu
+      umask 077
+      IFS=" " read -r kind data label
+      test "$kind" = ssh-ed25519 && test "$label" = act-ocr-vdi || exit 1
+      printf "%s %s\n" "$kind" "$data" | ssh-keygen -lf - >/dev/null
+      cd "$HOME"
+      test ! -L .ssh
+      mkdir -p .ssh
+      file=.ssh/authorized_keys
+      test ! -L "$file"
+      if test -e "$file"; then
+        test -f "$file"
+        if grep -Fq -- "$data" "$file"; then echo SSH_KEY_PRESENT; exit 0
+        else test "$?" -eq 1; fi
+      fi
+      printf "\n%s %s %s\n" "$kind" "$data" "$label" >> "$file"
+      echo SSH_KEY_ADDED' <<< "$kind $data $label"
+)
+```
+
+Ожидается `SSH_KEY_ADDED` или `SSH_KEY_PRESENT`. При повторе существующая пара используется без перезаписи. При `SSH_KEY_PAIR_INCOMPLETE` не удаляйте оставшийся файл. Закрытый ключ `act-ocr-vdi` остаётся на VDI. Если первый вход запрещён и есть доступ к доверенной консоли ВМ, в Git Bash команда `cat "$HOME/.ssh/act-ocr-vdi.pub"` показывает только открытый ключ для регистрации через консоль. Не публикуйте его в Issues.
+
+### Б. На время работы · проверка входа без пароля
+
+В том же Git Bash снова введите имя Linux-пользователя. Если появится `Enter passphrase`, введите защитную фразу **ключа VDI**. Агент получает ключ на один час. Параметры подключения хранятся в текущем окне. Общий `~/.ssh/config` не изменяется.
+
+```bash
+set +x
+ocr_prepare_ssh() {
+  local user key="$HOME/.ssh/act-ocr-vdi" agent
+  IFS= read -rp 'Linux user: ' user || return 1
+  [[ $user =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ ]] || { echo SSH_USER_INVALID; return 1; }
+  [[ -s $key && -s $key.pub && ! -L $key && ! -L $key.pub ]] || { echo SSH_KEY_PAIR_INCOMPLETE; return 1; }
+  local rc=0
+  ssh-add -l >/dev/null 2>&1 || rc=$?
+  if (( rc == 2 )); then
+    agent=$(ssh-agent -s) || return 1
+    eval "$agent" >/dev/null || return 1
+  fi
+  ssh-add -t 3600 "$key" || return 1
+  ocr_ssh=(-o "User=$user" -i "$key" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o ControlPath=none)
+  ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o ForwardAgent=no -o BatchMode=yes \
+    -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=8 \
+    -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -p 22 ocr.delta.local 'echo SSH_KEY_OK'
+}
+ocr_prepare_ssh || echo SSH_KEY_CHECK
+```
+
+Продолжайте в **этом же окне** после `SSH_KEY_OK`. При `SSH_KEY_CHECK` проверьте имя пользователя, отпечаток хоста и наличие ключа в агенте через `ssh-add -l`. После перезапуска Git Bash или истечения часа повторите Б. Чтобы выгрузить только этот ключ после работы, выполните `ssh-add -d "$HOME/.ssh/act-ocr-vdi.pub"` и `unset ocr_ssh`. Это не удаляет файлы и не отзывает доступ на ВМ.
 
 ## 0. Windows VDI · обследование до установки
 
-Откройте новое окно Git Bash из Git for Windows и вставьте блок целиком. Вводить SSH-логин, версию и хеши не нужно. SSH использует настройки для `ocr.delta.local`, по умолчанию — имя текущей учётной записи VDI. Нужен вход по ключу или через агент. При невозможности входа остальные проверки на VDI продолжатся. Ключ хоста автоматически не принимается.
+Вставьте блок целиком в Git Bash. После подготовки Б используйте то же окно. Блок работает без запроса пароля (`BatchMode=yes`). SSH использует параметры из Б, а без них — профиль `ocr.delta.local` и по умолчанию имя текущего пользователя VDI. Нужен вход по ключу или через агент. При невозможности входа остальные проверки на VDI продолжатся. Ключ хоста автоматически не принимается.
 
 На ВМ выполняются только проверки чтения. Блок не устанавливает пакеты, не запускает сервисы или OCR, не применяет настройки, не читает секреты и не создаёт файлов отчёта. Вход SSH и запросы могут отражаться в штатном аудите. Проблема одной проверки не останавливает остальные.
 
@@ -63,7 +149,7 @@
   remote=''
   ssh_state=SKIP
   if command -v ssh >/dev/null; then
-    remote=$("${timer[@]}" ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    remote=$("${timer[@]}" ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
       -o UpdateHostKeys=no -o ConnectTimeout=8 -o ConnectionAttempts=1 \
       -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ForwardAgent=no \
       -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -p 22 ocr.delta.local 'bash --noprofile --norc -s' <<'VM'
@@ -221,17 +307,17 @@ VM
 
 ## После разбора этапа 0
 
-Если `ssh_session` отличается от `OK`, проверьте профиль и доверие в Git Bash. Команды показывают локальные настройки, отпечатки уже известных открытых ключей и результат входа. Вывод остаётся на VDI. При отличающемся имени пользователя нужен настроенный параметр `User` для `ocr.delta.local`.
+Если `ssh_session` отличается от `OK`, проверьте профиль и доверие в Git Bash. Команды показывают локальные настройки, отпечатки уже известных открытых ключей и результат входа. Вывод остаётся на VDI. При отличающемся имени пользователя используйте блок Б или параметр `User` профиля `ocr.delta.local`.
 
 ```bash
-ssh -G -o Hostname=10.77.95.68 -p 22 ocr.delta.local | awk '$1=="user" || $1=="hostname" || $1=="port"'
+ssh "${ocr_ssh[@]}" -G -o Hostname=10.77.95.68 -p 22 ocr.delta.local | awk '$1=="user" || $1=="hostname" || $1=="port"'
 ssh-keygen -F ocr.delta.local -l
-ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
   -o ForwardAgent=no -o ConnectTimeout=8 -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
   -p 22 ocr.delta.local 'id -un && echo SSH_OK'
 ```
 
-При первом входе нужен доверенный ключ хоста или SSH-УЦ. Если его нет, в **доверенной консоли ВМ** команда `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` показывает отпечаток открытого ключа. Для первоначальной регистрации на VDI вне этапа 0 выполните `ssh -o ClearAllForwardings=yes -o ForwardAgent=no -o StrictHostKeyChecking=ask -o HostKeyAlgorithms=ssh-ed25519 -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -p 22 ocr.delta.local true`. Подтверждайте только полное совпадение SHA256 с консолью. Без независимой проверки оставьте `SSH_UNVERIFIED`. При смене ключа не удаляйте старую запись. После успешного входа повторите этап 0.
+При отсутствии доверия к хосту или ключа вернитесь к разделу «Подготовка SSH» в начале инструкции. После успешного входа повторите этап 0.
 
 Когда ВМ готова, выполните шаги 1–4 для документации, затем 5–6 для процессора. При отсутствии ключа LiteLLM остановитесь после шага 4. Используйте только синтетические данные. На VDI нужны Git Bash и браузер, на Linux ВМ — Docker, Python и права на запуск контейнеров. В шагах 1–6 при ошибке остановитесь и зафиксируйте результат в разделе «Результаты шагов 1–6». Не включайте трассировку команд и не отключайте проверку TLS и SSH.
 
@@ -246,7 +332,7 @@ ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes 
   git --version
   GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
     https://github.com/oleg-belyanin/delta-act-processor.git refs/tags/v2026.12.29.2
-  ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+  ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
     -o ForwardAgent=no -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
     -o ConnectTimeout=8 -p 22 ocr.delta.local 'set -e
     uname -sm
@@ -296,7 +382,7 @@ ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes 
   [[ $(cat "$b.sha256") == "$sum  $b" ]] || { echo CHECKSUM_MISMATCH; exit 1; }
   printf '%s  %s\n' "$sum" "$b" | sha256sum -c -
   host=ocr.delta.local
-  opts=(-o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no
+  opts=("${ocr_ssh[@]}" -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no
         -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o Port=22 -o ConnectTimeout=8)
   ssh "${opts[@]}" "$host" 'umask 077; mkdir act-inbox'
   scp "${opts[@]}" "./$b" "./$b.sha256" "$host:act-inbox/"
@@ -308,10 +394,10 @@ ssh -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes 
 
 ## 3. Linux ВМ · проверка выпуска и запуск без модели
 
-Откройте **второе окно** Git Bash и подключитесь к ВМ.
+Откройте **второе окно** Git Bash. Если используете выделенный ключ VDI, повторите в этом окне блок Б и дождитесь `SSH_KEY_OK`. Затем подключитесь к ВМ.
 
 ```bash
-ssh -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no \
+ssh "${ocr_ssh[@]}" -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no \
   -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 -p 22 ocr.delta.local
 ```
 

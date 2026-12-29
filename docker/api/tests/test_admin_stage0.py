@@ -21,6 +21,9 @@ case "${0##*/}" in
   ssh)
     [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *BatchMode=yes* ]] || exit 99
     [[ "$*" == *"ocr.delta.local bash"* && "$*" != *" -l "* ]] || exit 99
+    if [[ $SCENARIO == key ]]; then
+      [[ "$*" == *"User=private.login"* && "$*" == *"IdentitiesOnly=yes"* ]] || exit 99
+    fi
     echo PRIVATE_MUST_NOT_LEAK
     echo 'cpu8=OK PRIVATE_MUST_NOT_LEAK'
     case "$SCENARIO" in
@@ -84,8 +87,10 @@ def run_block(tmp_path, scenario, token=TOKEN):
         stub.write_text(STUB)
         stub.chmod(0o700)
     report = tmp_path / "posted"
+    profile = "ocr_ssh=(-o User=private.login -o IdentitiesOnly=yes)\n" if scenario == "key" else ""
+
     result = subprocess.run(
-        ["/bin/bash", "--noprofile", "--norc", "-eu", "-c", BLOCK], cwd=tmp_path, timeout=15,
+        ["/bin/bash", "--noprofile", "--norc", "-eu", "-c", profile + BLOCK], cwd=tmp_path, timeout=15,
         env={"PATH": str(tmp_path), "HOME": str(tmp_path), "SCENARIO": scenario, "REPORT": str(report)},
         text=True, input=f"{token}\n", capture_output=True, check=True,
     )
@@ -113,8 +118,9 @@ def test_stage0_one_block_and_read_only_vm():
     assert ".env" not in BLOCK and "StrictHostKeyChecking=yes" in BLOCK
 
 
-def test_stage0_publishes_only_statuses(tmp_path):
-    out = run_block(tmp_path, "online")
+@pytest.mark.parametrize("profile", ["online", "key"])
+def test_stage0_publishes_only_statuses(tmp_path, profile):
+    out = run_block(tmp_path, profile)
     for item in ("release_tag=OK", "vdi_dns=OK", "ssh_session=OK", "vm_cpu8=OK",
                  "vm_python312=OK", "vm_compose=OK", "vm_engine25=OK", "vm_ocr_dns=OK",
                  "vm_free_443=CHECK", "vm_gateway_401=OK", "vm_no_containers=CHECK",
