@@ -1,6 +1,6 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Сначала проверьте доступ по SSH. Выполните только обследование этапа 0 и остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
+**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости уточнение 0.1. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели.
 
 ## Подготовка SSH · Git Bash на Windows VDI
 
@@ -284,7 +284,7 @@ VM
 ) 2>/dev/null || :
 ```
 
-**На этом остановитесь.** В окне шириной от 80 символов сводка занимает 20 строк, включая маркеры. Для внутреннего протокола выделите текст от `BEGIN_STAGE0` до `END_STAGE0` включительно и выберите **Copy** в контекстном меню Git Bash. Не захватывайте приглашение оболочки и команды. Если копирование недоступно, разберите статусы прямо на экране. Не выносите из контура ни текст, ни снимки экрана.
+**До разбора результатов не переходите к установке.** При необходимости уточните результаты по этапу 0.1 ниже. В окне шириной от 80 символов сводка занимает 20 строк, включая маркеры. Для внутреннего протокола выделите текст от `BEGIN_STAGE0` до `END_STAGE0` включительно и выберите **Copy** в контекстном меню Git Bash. Не захватывайте приглашение оболочки и команды. Если копирование недоступно, разберите статусы прямо на экране. Не выносите из контура ни текст, ни снимки экрана.
 
 Сначала проверьте `ssh_session`. При результате, отличном от `OK`, данные ВМ могут быть неполными. Затем разберите все поля со статусом, отличным от `OK`. Проблемы с доступом к модели учитывайте отдельно от готовности документации.
 
@@ -292,8 +292,115 @@ VM
 
 - `release_tag` проверяет SHA-1, `archive` и `checksum` проверяют доступ по HEAD без скачивания. При блокировке HEAD потребуется проверка браузером. SSH идёт по закреплённому IP независимо от готовности DNS. `ssh_session=CHECK` возможен при неизвестном ключе хоста, отказе входа или обрыве связи.
 - `cpu8` и `ram32` сверяют 8 логических CPU и минимум 31 ГиБ видимой памяти с учётом резерва ОС. `srv_space` проверяет 500 ГБ ёмкости. Ориентиры свободного места для первичного обследования — 5 ГиБ для /srv и Docker, 3 ГиБ для /tmp, 2 ГиБ для домашнего каталога. Это предварительные оценки. На общем разделе учитывайте суммарный расход.
-- `free_*` означает свободный TCP-порт. `no_*` означает отсутствие соответствующего каталога, контейнеров, томов или образов выпуска. При обнаружении установки ничего не удаляйте. Проверки Docker обращаются к локальному демону только при активной службе. `sudo` показывает наличие утилиты. Пороговые проверки — Ubuntu 24.04, Python 3.12, Docker Engine ≥25 и Compose ≥2.20. Другую согласованную ОС, права оператора и доступ к закрытым каталогам подтверждают отдельно перед установкой.
+- `free_*` означает свободный TCP-порт. `no_*` означает отсутствие соответствующего каталога, контейнеров, томов или образов выпуска. При обнаружении установки ничего не удаляйте. Проверки Docker обращаются к локальному демону только при активной службе. `sudo` показывает наличие утилиты. Пороговые проверки — Ubuntu 24.04, Python 3.12, Docker Engine ≥25 и Compose ≥2.20. Требование выпуска к API Docker проверьте на этапе 0.1. Другую согласованную ОС, права оператора и доступ к закрытым каталогам подтверждают отдельно перед установкой.
 - Проверки PKI определяют видимость непустых файлов без чтения ключа. `gateway_401` ожидает HTTP 401 без авторизации при доверенном TLS. Проверка модели и её прав выполняется на шаге 5. Отсутствие доступа к модели не блокирует просмотр документации.
+
+## 0.1. Windows VDI · уточнение результатов обследования
+
+Если этап 0 уже пройден и требует уточнений, выполните только этот блок в том же окне Git Bash. При перезапуске окна или истечении времени действия ключа повторите Б, если используете выделенный ключ VDI. Блок 0.1 можно запускать отдельно. Он использует существующий доступ по SSH, не запрашивает sudo и не меняет настройки ВМ.
+
+Проверка DNS использует системный резолвер Windows через PowerShell. Из GitHub читается только небольшой файл суммы для `v2026.12.29.2`. Токен не нужен. Если одна проверка завершится ошибкой, остальные продолжатся. Результат с версиями ПО и размерами ресурсов остаётся на экране VDI. Для внутреннего протокола копируйте только строки от `BEGIN_STAGE0_DETAIL` до `END_STAGE0_DETAIL` включительно. Не передавайте их за пределы контура.
+
+```bash
+(
+  set +x +e +u +a
+  trap - ERR
+  export LC_ALL=C
+  echo BEGIN_STAGE0_DETAIL
+  dns_timer=() ssh_timer=()
+  if [[ $(timeout --version </dev/null) == *coreutils* ]]; then
+    dns_timer=(timeout -k 3 15)
+    ssh_timer=(timeout -k 3 75)
+  fi
+  dns=$("${dns_timer[@]}" powershell.exe -NoProfile -NonInteractive -Command '
+    try {
+      $a = @([Net.Dns]::GetHostAddresses("ocr.delta.local") |
+        Where-Object { $_.AddressFamily -eq "InterNetwork" } |
+        ForEach-Object { $_.IPAddressToString })
+      if ($a.Count -eq 1 -and $a[0] -eq "10.77.95.68") {"OK"} else {"CHECK"}
+    } catch {"UNKNOWN"}')
+  dns=${dns%$'\r'}
+  case "$dns" in
+    OK|CHECK|UNKNOWN) echo "VDI_DNS=$dns" ;;
+    *) echo VDI_DNS=UNAVAILABLE ;;
+  esac
+  tag=v2026.12.29.2
+  url="https://github.com/oleg-belyanin/delta-act-processor/releases/download/$tag"
+  sum=c4bd9f8830660e7cf5207315655d71d79ab2ecf8285f1c6ad28108c8921cf5db
+  response=$(curl -q -fsSL --proto '=https' --proto-redir '=https' --max-redirs 5 \
+    --connect-timeout 8 --max-time 30 --max-filesize 4096 -w '\n%{http_code}' \
+    "$url/act-processor-$tag.tar.gz.sha256")
+  rc=$?
+  response=${response//$'\r\n'/$'\n'}
+  code=${response##*$'\n'}
+  [[ $code =~ ^[0-9]{3}$ ]] || code=000
+  echo "CHECKSUM_GET=$code CURL_EXIT=$rc"
+  if [[ $rc == 0 && $code == 200 ]]; then
+    line=${response%$'\n'*}
+    if [[ ${line%$'\n'} == "$sum  act-processor-$tag.tar.gz" ]]; then echo CHECKSUM_FILE=OK
+    else echo CHECKSUM_FILE=MISMATCH; fi
+  else echo CHECKSUM_FILE=UNKNOWN; fi
+
+  remote=$("${ssh_timer[@]}" ssh "${ocr_ssh[@]}" -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 \
+    -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -p 22 ocr.delta.local \
+    'bash --noprofile --norc -s' <<'VM'
+set +x +e +u
+export LC_ALL=C DOCKER_CONFIG=/proc
+unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+awk -F= '/^(ID|VERSION_ID)=/ {gsub(/"/,"",$2); print $1 "=" $2}' /etc/os-release
+timeout 6 python3 -IBS --version
+awk '/^MemTotal:/ {printf "RAM_GiB=%.2f\n",$2/1048576}' /proc/meminfo
+timeout 6 df -B1 --output=size,avail /srv |
+  awk 'NR==2 {printf "SRV_GB=%.2f FREE_GiB=%.2f\n",$1/1e9,$2/1073741824}'
+if [[ -x /srv/act-pki ]]; then
+  for f in server.crt server.key ca.pem; do
+    if [[ -s /srv/act-pki/$f ]]; then echo "$f=PRESENT"; else echo "$f=CHECK"; fi
+  done
+else echo PKI_DIR=NOT_VISIBLE; fi
+sock=/var/run/docker.sock
+if [[ ! -S $sock ]]; then echo SOCKET=NOT_VISIBLE
+elif [[ ! -w $sock ]]; then echo SOCKET=NO_WRITE
+else echo SOCKET=WRITABLE; fi
+timeout 6 docker --version | awk '$1=="Docker" && $2=="version" {sub(/,$/,"",$3); print "CLI=" $3}'
+help=$(timeout 6 docker load --help)
+if (( $? != 0 )); then echo PLATFORM=UNKNOWN
+elif [[ $help == *--platform* ]]; then echo PLATFORM=YES
+else echo PLATFORM=NO; fi
+if timeout 6 systemctl is-active --quiet docker.service; then
+  timeout 6 docker --host "unix://$sock" version \
+    --format 'ENGINE={{.Server.Version}} API={{.Server.APIVersion}} CLIENT_API={{.Client.APIVersion}}' \
+    || echo ENGINE=UNAVAILABLE
+else echo ENGINE=SKIP; fi
+VM
+)
+  rc=$?
+  awk '
+    { sub(/\r$/, "") }
+    /^(ID|VERSION_ID|CLI)=[A-Za-z0-9._+-]+$/ ||
+    /^Python [0-9]+\.[0-9]+\.[0-9]+$/ ||
+    /^RAM_GiB=[0-9.]+$/ || /^SRV_GB=[0-9.]+ FREE_GiB=[0-9.]+$/ ||
+    /^(server\.crt|server\.key|ca\.pem)=(PRESENT|CHECK)$/ || /^PKI_DIR=NOT_VISIBLE$/ ||
+    /^SOCKET=(NOT_VISIBLE|NO_WRITE|WRITABLE)$/ || /^PLATFORM=(YES|NO|UNKNOWN)$/ ||
+    /^ENGINE=(SKIP|UNAVAILABLE|[A-Za-z0-9._+-]+ API=[0-9.]+ CLIENT_API=[0-9.]+)$/ {
+      if (length <= 100) print
+    }' <<<"$remote"
+  echo "SSH_EXIT=$rc"
+  echo END_STAGE0_DETAIL
+) 2>/dev/null || :
+```
+
+### Как читать результат
+
+- `VDI_DNS=OK` означает, что Windows вернула один ожидаемый IPv4. При `CHECK` или `UNKNOWN` доступ по имени требует проверки. `UNAVAILABLE` означает, что PowerShell не дал результата. SSH использует закреплённый IP.
+- `CHECKSUM_GET=200`, `CURL_EXIT=0` и `CHECKSUM_FILE=OK` подтверждают чтение файла суммы и совпадение с выпуском. Тег и сам архив проверяются отдельно. `CURL_EXIT=28` означает таймаут. При разовом таймауте повторите блок 0.1. При `MISMATCH` остановитесь. Если GET не проходит, в штатном браузере VDI откройте `https://github.com/oleg-belyanin/delta-act-processor/releases/tag/v2026.12.29.2` и проверьте доступ к вложению `act-processor-v2026.12.29.2.tar.gz.sha256`. Не обходите прокси или проверку TLS. Доступ через браузер сам по себе не подтверждает доступ из Git Bash.
+- `SSH_EXIT=0` означает завершение SSH-сеанса. При другом коде данные ВМ могут быть неполными. Отсутствие строки не подтверждает успешную проверку. Сопоставьте ID и версию ОС, Python, видимую память и раздел `/srv` с ориентирами этапа 0. `SRV_GB` показывает полную ёмкость в ГБ, `FREE_GiB` — свободное место в ГиБ.
+- `PKI_DIR=NOT_VISIBLE` означает, что каталог отсутствует или недоступен. `PRESENT` подтверждает только наличие непустого файла. Для документации нужны `server.crt` и `server.key`, для проверки модели дополнительно `ca.pem`.
+- `SOCKET=NO_WRITE` означает отсутствие права записи в системный сокет Docker в текущей сессии. `WRITABLE` само по себе не доказывает доступность движка. При `ENGINE=UNAVAILABLE` запрос версии не прошёл. `ENGINE=SKIP` означает, что активность службы не подтверждена. Не меняйте права на сокет. До проверки доступа статусы `CHECK` для контейнеров, образов и томов не доказывают их наличие.
+- Для `docker load --platform` нужны `PLATFORM=YES` и версия API не ниже 1.48 у движка (`API`) и клиента (`CLIENT_API`). Одной проверки `vm_engine25` недостаточно.
+
+**На этом остановитесь.** После устранения причин сбоев повторите этап 0. Уточняющая сводка сама по себе не разрешает установку.
 
 ## После разбора этапа 0
 
