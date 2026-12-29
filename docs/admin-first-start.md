@@ -1,6 +1,6 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.5. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели. Если пройдены 0–0.3, начните с 0.4 и 0.5.
+**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.7. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели. Если пройдены 0–0.5, выполните только 0.6 и 0.7.
 
 **Первый запуск включает HTTP и HTTPS одновременно.** Документация и API по HTTP доступны через nginx на `10.77.95.68:18080` без ожидания сертификата предприятия. Порт 80 сохраняет перенаправление на 443. HTTP передаёт ключи и данные открыто. До старта ограничьте 18080 доверенными источниками в сетевой политике с учётом публикации портов Docker. Используйте только синтетические данные и тестовый ключ. Для LiteLLM всегда нужен HTTPS. Версия архива остаётся прежней, блок шага 3 создаёт дополнение к конфигурации на ВМ. При неподдерживаемой версии Docker или неподтверждённом переносе остановитесь после обследования.
 
@@ -664,6 +664,160 @@ PY
 - До первого запуска нужен `PORT_18080=FREE`. При `BUSY` ничего не останавливайте. При неполном выводе или `SSH_EXIT` отличном от нуля повторите проверку.
 - `HTTP_401` означает, что соответствующая проверка TLS прошла и шлюз отклонил запрос без ключа. Для шага 5 нужен проверенный файл УЦ шлюза. `CA_UNAVAILABLE` означает отсутствие доступа к УЦ или ошибку его загрузки.
 - `VERIFY_18` обычно указывает на самоподписанный сертификат сервера, `VERIFY_19` — на недоверенную самоподписанную цепочку, `VERIFY_20` или `VERIFY_21` — на проблему построения цепочки, `VERIFY_9` или `VERIFY_10` — на срок действия, `VERIFY_62` — на несовпадение имени. `TLS_ERROR` означает другую ошибку TLS. Сохраните только статус и код во внутреннем протоколе. Не добавляйте предъявленный сервером сертификат в доверенные автоматически. При ошибке шлюза можно проверять документацию, переключение LiteLLM на HTTP запрещено.
+
+## 0.6. Windows VDI → ВМ · проверка цепочки LiteLLM с корпоративным УЦ
+
+Если уже выполнены 0–0.5, начните здесь. Вставьте блок целиком в Git Bash после Б. При истечении времени действия ключа повторите Б. Проверка использует только системное хранилище доверенных корней Windows `LocalMachine\Root`. При нескольких действующих кандидатах выбор автоматически не делается.
+
+На ВМ по SSH через стандартный ввод передаётся только открытый сертификат УЦ, без закрытого ключа. Он используется в памяти одного процесса Python. Ничего не сохраняется в файлы и не устанавливается в доверенные хранилища. Запрос к шлюзу выполняется по HTTPS без ключа после проверки цепочки и имени. Не включайте трассировку. На экране оставьте только сводку внутри контура.
+
+```bash
+(
+  set +x +e +u +a
+  trap - ERR
+  echo BEGIN_GATEWAY_CA
+  if [[ $(timeout --version </dev/null) != *coreutils* ]]; then
+    echo ROOT=NO_TIMER
+  else
+    cert=$(MSYS2_ARG_CONV_EXCL='*' timeout -k 3 25 powershell.exe -NoProfile -NonInteractive -Command "$(cat <<'PS'
+$ErrorActionPreference = 'Stop'
+$now = Get-Date
+$roots = @(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' | Where-Object {
+  $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -eq 'delta-AUS-CA' -and
+  $_.NotBefore -le $now -and $now -lt $_.NotAfter -and
+  $_.Subject -eq $_.Issuer -and
+  $_.Extensions['2.5.29.19'].CertificateAuthority
+})
+if ($roots.Count -eq 1) { [Convert]::ToBase64String($roots[0].RawData) }
+elseif ($roots.Count -eq 0) { 'NO_MATCH' }
+else { 'AMBIGUOUS' }
+PS
+)" </dev/null)
+    rc=$?
+    cert=${cert%$'\r'}
+    if (( rc == 124 || rc == 137 )); then echo ROOT=TIMEOUT
+    elif (( rc != 0 )); then echo ROOT=UNAVAILABLE
+    elif [[ $cert == NO_MATCH || $cert == AMBIGUOUS ]]; then echo "ROOT=$cert"
+    elif [[ ${#cert} -le 32768 && $cert =~ ^MI[A-Za-z0-9+/]+=*$ ]]; then
+      echo ROOT=UNIQUE
+      probe=$(cat <<'PY'
+import base64, http.client, socket, ssl, sys
+
+def check():
+    try:
+        der = base64.b64decode(sys.stdin.buffer.read().strip(), validate=True)
+        ctx = ssl.create_default_context(cadata=der)
+        ctx.hostname_checks_common_name = False
+    except (ValueError, ssl.SSLError):
+        return "CA_ERROR"
+    try:
+        c = http.client.HTTPSConnection("llmgate.delta.local", 8443, context=ctx, timeout=7)
+        try:
+            c.connect()
+            issuer = c.sock.getpeercert().get("issuer", ())
+            names = [s for rdn in issuer for k, s in rdn if k == "commonName"]
+            direct = any(s.casefold() == "delta-aus-ca" for s in names)
+            print("ISSUER_CN=" + ("MATCH" if direct else "OTHER" if names else "UNKNOWN"), flush=True)
+            c.request("GET", "/v1/models")
+            return "HTTP_" + str(c.getresponse().status)
+        finally:
+            c.close()
+    except ssl.SSLCertVerificationError as exc:
+        return "VERIFY_" + str(exc.verify_code)
+    except ssl.SSLError:
+        return "TLS_ERROR"
+    except socket.gaierror:
+        return "DNS_ERROR"
+    except TimeoutError:
+        return "TIMEOUT"
+    except (OSError, http.client.HTTPException):
+        return "CONNECT_ERROR"
+
+print("CORP_CA=" + check())
+PY
+)
+      result=$(printf '%s\n' "$cert" | timeout -k 3 40 ssh "${ocr_ssh[@]}" -T \
+        -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+        -o ForwardAgent=no -o ClearAllForwardings=yes -o Hostname=10.77.95.68 \
+        -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 -o ServerAliveInterval=5 \
+        -o ServerAliveCountMax=2 -p 22 ocr.delta.local "timeout 25 python3 -IBS -c '$probe'")
+      rc=$?
+      if (( rc == 0 )); then
+        awk '{sub(/\r$/, "")}
+          /^ISSUER_CN=(MATCH|OTHER|UNKNOWN)$/ ||
+          /^CORP_CA=(HTTP_[0-9][0-9][0-9]|VERIFY_[0-9]+|CA_ERROR|TLS_ERROR|DNS_ERROR|TIMEOUT|CONNECT_ERROR)$/ {
+            if (length < 40) print
+          }' <<<"$result"
+      fi
+      echo "SSH_EXIT=$rc"
+    else echo ROOT=UNAVAILABLE; fi
+    unset cert
+  fi
+  echo END_GATEWAY_CA
+) 2>/dev/null || :
+```
+
+- `ROOT=UNIQUE`, `SSH_EXIT=0`, строка `ISSUER_CN` и `CORP_CA=HTTP_401` подтверждают проверку имени и цепочки с единственным выбранным корнем и ожидаемый отказ без ключа. `MATCH` означает совпадение имени непосредственного издателя. `OTHER` возможен при промежуточном УЦ. Доверие определяет проверка цепочки. При другом HTTP-коде разберите ответ шлюза до шага 5.
+- При `VERIFY_…` используйте расшифровку из 0.5. Пока TLS не подтверждён, имя издателя не выводится. `CA_ERROR` означает ошибку загрузки открытого сертификата. `NO_MATCH`, `AMBIGUOUS`, отсутствие GNU timeout, сбой PowerShell или SSH оставляют проверку неподтверждённой. Не выбирайте первый из нескольких корней и не импортируйте сертификат из ответа шлюза.
+- Если с корпоративным корнем получен 401, а системная проверка не прошла, для шага 5 остаётся подготовить доверенный файл `/srv/act-pki/ca.pem` внутри контура и подтвердить `FILE=HTTP_401` повтором 0.5. Этот блок файл не создаёт. Выполните 0.7 при любом результате.
+
+## 0.7. Windows VDI · служба выдачи и шаблон сертификата OCR
+
+Выполните независимо от результата 0.6 в Git Bash на VDI. SSH не нужен. Блок читает запись службы выдачи `delta-AUS-CA` в Active Directory, получает адрес из этой записи и проверяет интерфейс запросов и доступ к списку шаблонов. Используется текущий вход Windows. Заявка и ключи не создаются. Адрес службы, список шаблонов и ответы утилит на экран не выводятся.
+
+```bash
+(
+  set +x +e +u +a
+  trap - ERR
+  echo BEGIN_OCR_ENROLLMENT
+  if [[ $(timeout --version </dev/null) != *coreutils* ]]; then
+    echo DIRECTORY=NO_TIMER
+  else
+    result=$(MSYS2_ARG_CONV_EXCL='*' timeout -k 3 45 powershell.exe -NoProfile -NonInteractive -Command "$(cat <<'PS'
+$ErrorActionPreference = 'Stop'
+$ca = 'delta-AUS-CA'
+try {
+  $rootDse = [ADSI]'LDAP://RootDSE'
+  $cfg = [string]$rootDse.Properties['configurationNamingContext'][0]
+  if (-not $cfg) { throw 'Directory' }
+  $dn = 'CN=' + $ca + ',CN=Enrollment Services,CN=Public Key Services,CN=Services,' + $cfg
+  $entry = [ADSI]('LDAP://' + $dn)
+  $entry.RefreshCache([string[]]@('dNSHostName','certificateTemplates'))
+  $dns = [string]$entry.Properties['dNSHostName'].Value
+  if ($dns -notmatch '^[a-z0-9][a-z0-9.-]*[a-z0-9]$') { throw 'Hostname' }
+  $target = $dns + '\' + $ca
+  'DIRECTORY=OK'
+  $published = @($entry.Properties['certificateTemplates'])
+  if (-not $published.Count) { 'WEB_SERVER=UNKNOWN' }
+  elseif ($published -contains 'WebServer') { 'WEB_SERVER=PUBLISHED' }
+  else { 'WEB_SERVER=NOT_LISTED' }
+} catch { 'DIRECTORY=UNKNOWN'; exit 0 }
+try {
+  & certutil.exe -config $target -ping 8 *> $null
+  if ($LASTEXITCODE -eq 0) { 'CA_PING=OK' } else { 'CA_PING=CHECK' }
+} catch { 'CA_PING=UNKNOWN' }
+try {
+  & certutil.exe -config $target -CATemplates *> $null
+  if ($LASTEXITCODE -eq 0) { 'CA_TEMPLATES=OK' } else { 'CA_TEMPLATES=CHECK' }
+} catch { 'CA_TEMPLATES=UNKNOWN' }
+PS
+)" </dev/null)
+    rc=$?
+    awk '{sub(/\r$/, "")}
+      /^DIRECTORY=(OK|UNKNOWN)$/ ||
+      /^WEB_SERVER=(PUBLISHED|NOT_LISTED|UNKNOWN)$/ ||
+      /^CA_(PING|TEMPLATES)=(OK|CHECK|UNKNOWN)$/ {print}' <<<"$result"
+    echo "PROBE_EXIT=$rc"
+  fi
+  echo END_OCR_ENROLLMENT
+) 2>/dev/null || :
+```
+
+- При `PROBE_EXIT=0` оцените каждую строку. `DIRECTORY=OK` подтверждает получение адреса службы. `CA_PING=OK` подтверждает отклик интерфейса выдачи. `CA_TEMPLATES=OK` означает успешное выполнение команды чтения шаблонов. Отсутствие записи службы возможно и при наличии сертификата корневого УЦ в Windows.
+- `WEB_SERVER=PUBLISHED` означает, что в каталоге для этого УЦ опубликован стандартный шаблон `WebServer`. `NOT_LISTED` не исключает корпоративного шаблона с другим именем. Права выдачи, назначение serverAuth, принятие SAN `DNS:ocr.delta.local` и `IP:10.77.95.68` проверяются при выпуске. По результатам диагностики не подавайте заявку.
+- При `CHECK`, `UNKNOWN`, пропуске строки или ненулевом коде соответствующая проверка не подтверждена. Коды 124 и 137 указывают на таймаут. `NO_TIMER` означает отсутствие GNU timeout. Сохраните только строки между маркерами во внутреннем протоколе. Не выносите их из контура.
+
+**После 0.7 остановитесь для разбора.** Ошибки 0.6 относятся к подключению LiteLLM по HTTPS, 0.7 — к выпуску сертификата OCR. Они не мешают проверке документации через HTTP в доверенной сети. До установки по-прежнему требуются подходящий Docker, подтверждённая доставка и права оператора.
 
 ## После разбора этапа 0
 
