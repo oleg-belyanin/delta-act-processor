@@ -183,3 +183,53 @@ def test_direct_preflight_verifies_both_assets(tmp_path, scenario):
     assert trace == (["ssh"] if scenario == "simple" else [])
     assert ("RELEASE_TAG_OK" in result.stdout) == (scenario == "simple")
     assert not list(tmp_path.glob("tmp.*"))
+
+
+@pytest.mark.parametrize("denied,expected", [
+    ("sudo", ["sudo"]),
+    ("compose", ["sudo", "compose"]),
+    ("python", ["sudo", "compose", "python"]),
+    ("none", ["sudo", "compose", "python"]),
+])
+def test_vm_preflight_requires_permissions(tmp_path, denied, expected):
+    """Исполняем удалённую часть шага 1 без SSH, системного sudo и сокета хоста."""
+    block, = (b for b in BLOCKS if "BROWSER_RELEASE_OK" in b)
+    remote = block.split("<<'REMOTE'\n", 1)[1].split("\nREMOTE\n", 1)[0]
+    remote = remote.replace("/srv/act-", "$HOME/act-").replace("/var/run/docker.sock", "$HOME/docker.sock")
+    for name in ("bash", "cut", "sort"):
+        (tmp_path / name).symlink_to(shutil.which(name))
+    # Имитируем и env, чтобы env -i не переключил PATH на системные программы.
+    stub = r'''#!/bin/bash
+case "${0##*/}" in
+    uname) echo 'Linux x86_64' ;;
+    nproc) echo 8 ;;
+    timedatectl) echo yes ;;
+    getent) echo '10.77.95.68 STREAM' ;;
+    ss|systemctl) exit 0 ;;
+    env)
+        [[ "$*" == "-i PATH="*" sudo -n -- docker --host unix://$HOME/docker.sock compose version --short" ]] || exit 99
+        step=compose ;;
+    sudo)
+        case "$*" in
+            -v) step=sudo ;;
+            "-n python3 -IBS - $HOME") step=python ;;
+            *) exit 99 ;;
+        esac ;;
+esac
+if [[ -n $step ]]; then
+    echo "$step" >> calls
+    [[ $step != "$DENIED" ]] || exit 1
+fi
+'''
+    for name in "uname nproc timedatectl getent ss systemctl env sudo".split():
+        file = tmp_path / name
+        file.write_text(stub)
+        file.chmod(0o700)
+    result = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", remote],
+        cwd=tmp_path, env=dict(PATH=str(tmp_path), HOME=str(tmp_path), DENIED=denied),
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+    )
+    assert (tmp_path / "calls").read_text().splitlines() == expected
+    assert result.returncode == (0 if denied == "none" else 1)
+    assert ("PREFLIGHT_OK" in result.stdout.splitlines()) == (denied == "none")
