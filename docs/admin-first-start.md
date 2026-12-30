@@ -1,6 +1,6 @@
 # Первый запуск процессора актов в закрытом контуре
 
-**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.8. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели. Если пройдены 0–0.7, начните с 0.8. Отдельный этап 0.9 изменяет ВМ и нужен только для подготовки подключения LiteLLM.
+**Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.8. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели. Этап 0 соответствует карточке 4.015 и завершается проверкой 0.8. Установку корня LiteLLM выполняйте только на шаге 5.А после проверки документации.
 
 **Первый запуск включает HTTP и HTTPS одновременно.** Документация и API по HTTP доступны через nginx на `10.77.95.68:18080` без ожидания сертификата предприятия. Порт 80 сохраняет перенаправление на 443. HTTP передаёт ключи и данные открыто. До старта ограничьте 18080 доверенными источниками в сетевой политике с учётом публикации портов Docker. Используйте только синтетические данные и тестовый ключ. Для LiteLLM всегда нужен HTTPS. Версия архива остаётся прежней, блок шага 3 создаёт дополнение к конфигурации на ВМ. При неподдерживаемой версии Docker или неподтверждённом переносе остановитесь после обследования.
 
@@ -105,7 +105,7 @@ ocr_prepare_ssh || echo SSH_KEY_CHECK
 
 Вставьте блок целиком в Git Bash. После подготовки Б используйте то же окно. Блок работает без запроса пароля (`BatchMode=yes`). SSH использует параметры из Б, а без них — профиль `ocr.delta.local` и по умолчанию имя текущего пользователя VDI. Нужен вход по ключу или через агент. При невозможности входа остальные проверки на VDI продолжатся. Ключ хоста автоматически не принимается.
 
-На ВМ выполняются только проверки чтения. Блок не устанавливает пакеты, не запускает сервисы или OCR, не применяет настройки, не читает секреты и не создаёт файлов отчёта. Вход SSH и запросы могут отражаться в штатном аудите. Проблема одной проверки не останавливает остальные.
+Весь этап 0–0.8 выполняет только проверки чтения. Настройка SSH в блоке А выполняется отдельно, до обследования. Блок этапа 0 не устанавливает пакеты, не запускает сервисы или OCR, не применяет настройки, не читает секреты и не создаёт файлов отчёта. Вход SSH и запросы могут отражаться в штатном аудите. Проблема одной проверки не останавливает остальные.
 
 **Результат остаётся на экране VDI.** Для GitHub достаточно чтения тега и вложений выпуска. Токен не нужен. Если в старой инструкции появился запрос токена, нажмите Enter без ввода. Уже полученную полную сводку можно разобрать внутри контура без повторного запуска.
 
@@ -475,26 +475,26 @@ ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
   -o ConnectTimeout=8 -p 22 ocr.delta.local
 ```
 
-**Только после входа на Linux ВМ** вставьте блок целиком в Bash. Пароль sudo вводите только в штатном приглашении. `sudo -v` проверяет полномочия и может обновить время авторизации. Остальные команды выполняют проверки чтения. Закрытый ключ проверяется только на наличие и размер. Результаты между маркерами остаются внутри контура.
+**Только после входа на Linux ВМ** вставьте блок целиком в Bash. Пароль sudo вводите только в штатном приглашении. Для одного блока чтения используется `sudo -N` без продления авторизации. Если версия sudo не поддерживает этот параметр или запуск Bash через sudo запрещён, зафиксируйте `SUDO=UNKNOWN`. Не меняйте права или политику sudo. Штатный аудит SSH и sudo сохраняется. Закрытый ключ проверяется только на наличие и размер. Результаты между маркерами остаются внутри контура.
 
 ```bash
 (
   set +x +e +u
   trap - ERR
-  export LC_ALL=C
   echo BEGIN_STAGE0_PRIV
-  if ! sudo -v; then echo SUDO=UNKNOWN; echo END_STAGE0_PRIV; exit 0; fi
+  sudo -N -- /bin/bash --noprofile --norc -s <<'READ_ONLY' || echo SUDO=UNKNOWN
+  export LC_ALL=C
   exec 2>/dev/null
   check_file() {
-    if sudo -n test -f "$1" && sudo -n test -s "$1"; then echo PRESENT
-    elif sudo -n test ! -e "$1"; then echo MISSING
+    if test -f "$1" && test -s "$1"; then echo PRESENT
+    elif test ! -e "$1"; then echo MISSING
     else echo CHECK; fi
   }
   crt=/srv/act-pki/server.crt
   cert=$(check_file "$crt")
   echo "CERT=$cert KEY=$(check_file /srv/act-pki/server.key) CA=$(check_file /srv/act-pki/ca.pem)"
   if [[ $cert == PRESENT ]]; then
-    if meta=$(sudo -n openssl x509 -in "$crt" -noout -startdate -enddate -ext subjectAltName); then
+    if meta=$(openssl x509 -in "$crt" -noout -startdate -enddate -ext subjectAltName); then
       start=$(date -u -d "$(awk -F= '/^notBefore=/{print $2}' <<<"$meta")" +%s)
       end=$(date -u -d "$(awk -F= '/^notAfter=/{print $2}' <<<"$meta")" +%s)
       now=$(date -u +%s)
@@ -505,13 +505,13 @@ ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
       else echo SAN_DNS=CHECK; fi
       if grep -Eq '(^|[ ,])IP Address:10\.77\.95\.68(,|$)' <<<"$meta"; then echo SAN_IP=OK
       else echo SAN_IP=CHECK; fi
-      if sudo -n openssl verify -purpose sslserver -untrusted "$crt" "$crt" >/dev/null; then
+      if openssl verify -purpose sslserver -untrusted "$crt" "$crt" >/dev/null; then
         echo VM_CHAIN=OK
       else echo VM_CHAIN=CHECK; fi
     else echo CERT_PARSE=UNKNOWN; fi
   fi
   if timeout 5 systemctl is-active --quiet docker.service; then
-    dock() { timeout 8 sudo -n docker --host unix:///var/run/docker.sock "$@"; }
+    dock() { timeout 8 docker --host unix:///var/run/docker.sock "$@"; }
     ver=$(dock version --format '{{.Server.Version}} {{.Server.APIVersion}} {{.Client.APIVersion}}')
     if [[ $? == 0 && $ver =~ ^([[:alnum:].+_-]+)\ ([0-9.]+)\ ([0-9.]+)$ ]]; then
       echo "SUDO_ENGINE=${BASH_REMATCH[1]} API=${BASH_REMATCH[2]} CLIENT_API=${BASH_REMATCH[3]}"
@@ -520,7 +520,7 @@ ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
     if [[ $? == 0 && $compose =~ ^v?[0-9]+\.[0-9]+[[:alnum:].+_-]*$ ]]; then echo "SUDO_COMPOSE=$compose"
     else echo SUDO_COMPOSE=UNKNOWN; fi
     root=$(dock info --format '{{.DockerRootDir}}')
-    if [[ $? == 0 && $root == /* ]] && free=$(timeout 8 sudo -n df -B1 --output=avail -- "$root"); then
+    if [[ $? == 0 && $root == /* ]] && free=$(timeout 8 df -B1 --output=avail -- "$root"); then
       awk 'NR==2 && $1~/^[0-9]+$/ {printf "DOCKER_FREE_GiB=%.2f\n",$1/1073741824}' <<<"$free"
     else echo DOCKER_FREE_GiB=UNKNOWN; fi
     empty() {
@@ -534,6 +534,7 @@ ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
     empty VOLUMES volume ls -q --filter "$filter"
     empty IMAGES image ls -q --filter 'reference=act-processor-*:v2026.12.29.2'
   else echo SUDO_ENGINE=SKIP; fi
+READ_ONLY
   echo END_STAGE0_PRIV
 )
 ```
@@ -601,7 +602,7 @@ ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
 
 ## 0.5. Windows VDI → ВМ · уточнение TLS шлюза
 
-После выхода из SSH на этапе 0.3 выполните этот блок в окне Git Bash с настроенным ключом из Б. На ВМ проверяются свободный порт первого запуска и HTTPS шлюза без ключа, без переходов на другие адреса и без sudo. Первый запрос использует системное доверие, второй — только доступный файл УЦ. Результат остаётся внутри контура. Порт 18080 проверяется до запуска nginx.
+После выхода из SSH на этапе 0.3 выполните этот блок в окне Git Bash с настроенным ключом из Б. На ВМ проверяются свободный порт первого запуска и HTTPS шлюза без ключа, без переходов на другие адреса и без sudo. Первый запрос использует системное доверие, второй — только доступный файл УЦ. Результат остаётся внутри контура. Свободный порт 18080 нужен только до запуска nginx. При повторе на шаге 5 порт уже занят запущенным nginx.
 
 ```bash
 (
@@ -759,7 +760,7 @@ PY
 
 - `ROOT=UNIQUE`, `SSH_EXIT=0`, строка `ISSUER_CN` и `CORP_CA=HTTP_401` подтверждают проверку имени и цепочки с единственным выбранным корнем и ожидаемый отказ без ключа. `MATCH` означает совпадение имени непосредственного издателя. `OTHER` возможен при промежуточном УЦ. Доверие определяет проверка цепочки. При другом HTTP-коде разберите ответ шлюза до шага 5.
 - При `VERIFY_…` используйте расшифровку из 0.5. Пока TLS не подтверждён, имя издателя не выводится. `CA_ERROR` означает ошибку загрузки открытого сертификата. `NO_MATCH`, `AMBIGUOUS`, отсутствие GNU timeout, сбой PowerShell или SSH оставляют проверку неподтверждённой. Не выбирайте первый из нескольких корней и не импортируйте сертификат из ответа шлюза.
-- Если с корпоративным корнем получен 401, а системная проверка не прошла, для шага 5 остаётся подготовить доверенный файл `/srv/act-pki/ca.pem` внутри контура и подтвердить `FILE=HTTP_401` повтором 0.5. Этот блок файл не создаёт. Выполните 0.7 и 0.8 при любом результате. Установка корня описана в 0.9.
+- Если с корпоративным корнем получен 401, а системная проверка не прошла, для шага 5 остаётся подготовить доверенный файл `/srv/act-pki/ca.pem` внутри контура и подтвердить `FILE=HTTP_401` повтором 0.5. Этот блок файл не создаёт. Выполните 0.7 и 0.8 при любом результате. Установка корня выполняется только на шаге 5.А.
 
 ## 0.7. Windows VDI · служба выдачи и шаблон сертификата OCR
 
@@ -896,158 +897,7 @@ PS
 - `CSR_CANDIDATES` — сколько из них допускают указание субъекта в запросе. Значение больше нуля даёт кандидатов для 4.019. Право выдачи, требования согласования и принятие обоих SAN (`DNS:ocr.delta.local`, `IP:10.77.95.68`) ещё не подтверждены. Не подавайте заявку и не меняйте шаблоны.
 - `UNRESOLVED` учитывает недоступные записи, неопределённые или противоречивые назначения и отсутствие флагов имени у серверных шаблонов. Ноль кандидатов означает, что этим способом подходящий профиль не подтверждён. При неполной сводке, ошибке или таймауте повторите 0.7 и 0.8.
 
-**Здесь заканчивается обследование без изменений.** Разберите результаты внутри контура. Шаг 0.9 относится только к LiteLLM и не зависит от шаблонов OCR. Для документации по HTTP его можно пропустить.
-
-## 0.9. Windows VDI → ВМ · установка открытого корня LiteLLM
-
-**Этот шаг изменяет ВМ.** Выполняйте только с правом записи через sudo и после успешного 0.6 (`ROOT=UNIQUE`, `CORP_CA=HTTP_401`, `SSH_EXIT=0`). В том же Git Bash после Б вставьте блок целиком. Введите пароль Linux только в штатном запросе sudo. Не включайте трассировку. При отсутствии полномочий остановитесь перед этим блоком.
-
-Из `LocalMachine\Root` по SSH передаётся только открытый сертификат. Блок сверяет SHA-256 исходного DER на VDI и ВМ, проверяет имя и цепочку шлюза без ключа, затем создаёт при необходимости каталог `/srv/act-pki` и файл `ca.pem`. Системное доверие, серверный ключ и сертификат OCR не меняются. Ни установка пакетов, ни перезапуск сервисов не выполняются.
-
-```bash
-(
-  set +x +e +u +a
-  trap - ERR
-  echo BEGIN_GATEWAY_CA_INSTALL
-  trap 'echo END_GATEWAY_CA_INSTALL' EXIT
-  [[ $(timeout --version 2>/dev/null) == *coreutils* ]] || { echo ROOT=NO_TIMER; exit 1; }
-  data=$(MSYS2_ARG_CONV_EXCL='*' timeout -k 3 25 powershell.exe -NoProfile -NonInteractive -Command "$(cat <<'PS'
-$ErrorActionPreference = 'Stop'
-$now = Get-Date
-$roots = @(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' | Where-Object {
-  $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -eq 'delta-AUS-CA' -and
-  $_.NotBefore -le $now -and $now -lt $_.NotAfter -and
-  $_.Subject -eq $_.Issuer -and
-  $_.Extensions['2.5.29.19'].CertificateAuthority
-})
-if ($roots.Count -eq 1) {
-  $der = $roots[0].RawData
-  $sha = [System.Security.Cryptography.SHA256]::Create()
-  try { $hex = [BitConverter]::ToString($sha.ComputeHash($der)).Replace('-', '') }
-  finally { $sha.Dispose() }
-  $hex + ':' + [Convert]::ToBase64String($der)
-} elseif ($roots.Count -eq 0) { 'NO_MATCH' }
-else { 'AMBIGUOUS' }
-PS
-)" </dev/null 2>/dev/null) || { echo ROOT=UNAVAILABLE; exit 1; }
-  data=${data%$'\r'}
-  if [[ $data == NO_MATCH || $data == AMBIGUOUS ]]; then echo "ROOT=$data"; exit 1; fi
-  [[ ${#data} -le 32833 && $data =~ ^([A-F0-9]{64}):(MI[A-Za-z0-9+/]+=*)$ ]] || { echo ROOT=INVALID; exit 1; }
-  digest=${BASH_REMATCH[1]}
-  public_ca=${BASH_REMATCH[2]}
-  unset data
-  echo ROOT=UNIQUE
-  host=("${ocr_ssh[@]}" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no
-        -o ForwardAgent=no -o ClearAllForwardings=yes -o Hostname=10.77.95.68
-        -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 -o ServerAliveInterval=5
-        -o ServerAliveCountMax=2 -p 22 ocr.delta.local)
-  check=$(cat <<'PY'
-import base64, hashlib, http.client, os, pathlib, ssl, sys, tempfile
-
-def verify():
-    dest = pathlib.Path("/srv/act-pki/ca.pem")
-    before = sys.argv[2] == "before"
-    if before:
-        der = base64.b64decode(sys.stdin.buffer.read(32769).strip(), validate=True)
-    else:
-        der = ssl.PEM_cert_to_DER_cert(dest.read_text("ascii"))
-    if hashlib.sha256(der).hexdigest().upper() != sys.argv[1]:
-        sys.exit("SHA256=MISMATCH")
-    if before:
-        ctx = ssl.create_default_context(cadata=der)
-    else:
-        ctx = ssl.create_default_context(cafile=str(dest))
-    ctx.hostname_checks_common_name = False
-    conn = http.client.HTTPSConnection("llmgate.delta.local", 8443, context=ctx, timeout=7)
-    try:
-        conn.request("GET", "/v1/models")
-        code = conn.getresponse().status
-    finally:
-        conn.close()
-    if code != 401:
-        sys.exit("GATEWAY=CHECK")
-    if before:
-        if dest.parent.exists() and not os.access(dest.parent, os.X_OK):
-            sys.exit("DIRECTORY=CHECK")
-        with tempfile.NamedTemporaryFile(dir="/tmp", prefix="act-ca-", delete=False) as f:
-            f.write(der)
-        print(f.name)
-    else:
-        print("SHA256=OK")
-        print("FILE=HTTP_401")
-
-try:
-    verify()
-except ssl.SSLCertVerificationError as exc:
-    sys.exit("VERIFY_" + str(exc.verify_code))
-except (OSError, ValueError, http.client.HTTPException):
-    sys.exit("GATEWAY_OR_FILE=CHECK")
-PY
-)
-  tmp=$(printf '%s\n' "$public_ca" | timeout -k 3 40 ssh -T "${host[@]}" \
-    "timeout 25 python3 -IBS -c '$check' $digest before") || { echo BEFORE=FAILED; exit 1; }
-  unset public_ca
-  [[ $tmp =~ ^/tmp/act-ca-[a-z0-9_]{8}$ ]] || { echo BEFORE=UNKNOWN; exit 1; }
-  echo BEFORE=OK
-  put=$(cat <<'PY'
-import hashlib, os, pathlib, ssl, stat, sys, tempfile
-
-def safe(path, kind):
-    s = path.lstat()
-    if not kind(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022:
-        sys.exit("CA_FILE=UNSAFE")
-
-def install():
-    der = sys.stdin.buffer.read(32769)
-    if len(der) > 32768 or hashlib.sha256(der).hexdigest().upper() != sys.argv[1]:
-        sys.exit("SHA256=MISMATCH")
-    pem = ssl.DER_cert_to_PEM_cert(der).encode("ascii")
-    folder = pathlib.Path("/srv/act-pki")
-    safe(folder.parent, stat.S_ISDIR)
-    os.umask(0o022)
-    folder.mkdir(mode=0o711, exist_ok=True)
-    safe(folder, stat.S_ISDIR)
-    dest = folder / "ca.pem"
-    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
-        name = f.name
-        try:
-            f.write(pem)
-            f.flush()
-            os.fchmod(f.fileno(), 0o644)
-            os.fsync(f.fileno())
-            try:
-                os.link(name, dest)
-            except FileExistsError:
-                safe(dest, stat.S_ISREG)
-                if dest.stat().st_size != len(pem) or dest.read_bytes() != pem:
-                    sys.exit("CA_FILE=CONFLICT")
-                return "PRESENT"
-            return "CREATED"
-        finally:
-            os.unlink(name)
-
-try:
-    print("CA_FILE=" + install())
-except (OSError, ValueError):
-    sys.exit("CA_FILE=CHECK")
-PY
-)
-  ssh -tt "${host[@]}" "set -e
-    exec 3< '$tmp'
-    rm -- '$tmp'
-    sudo /usr/bin/python3 -IBS -c '$put' $digest <&3" || {
-      echo INSTALL=CHECK
-      timeout 15 ssh -T "${host[@]}" "rm -f -- '$tmp'" </dev/null 2>/dev/null || echo TEMP=CLEANUP_UNKNOWN
-      exit 1
-    }
-  timeout -k 3 40 ssh -T "${host[@]}" "timeout 25 python3 -IBS -c '$check' $digest after" </dev/null
-  echo "SSH_EXIT=$?"
-) || :
-```
-
-- Ожидаются `ROOT=UNIQUE`, `BEFORE=OK`, `CA_FILE=CREATED` или `CA_FILE=PRESENT`, затем `SHA256=OK`, `FILE=HTTP_401` и `SSH_EXIT=0`. Повторная проверка читает файл без sudo. Дополнительно повторите 0.5 перед шагом 5. При `FILE=HTTP_401` ошибка системного доверия сама по себе не мешает подключению с указанным файлом.
-- `PRESENT` означает, что файл уже совпадает. `CONFLICT` означает другое содержимое. `UNSAFE` указывает на ссылку, неподходящего владельца, тип или права. Блок не заменяет существующий файл и не расширяет права существующего каталога. Для нового каталога задаются права 0711, для открытого сертификата 0644. Не меняйте права закрытого ключа OCR.
-- При ошибке, несовпадении суммы, обрыве или отсутствии любой ожидаемой строки остановитесь до ввода ключа LiteLLM. Временная копия открытого DER в `/tmp` доступна только пользователю SSH и удаляется перед sudo. При обрыве она может остаться. После `CREATED` файл остаётся и при сбое повторной проверки. Повторите 0.6 и 0.9, не удаляйте существующие файлы и не отключайте проверку TLS. Сохраните только статусы внутри контура.
+**На этом этап 0 (4.015) закончен. Остановитесь для разбора.** Во внутреннем протоколе отметьте готовность к шагу 1, причины пропусков и препятствия для запуска. Отдельно укажите совместимость ВМ и Docker, способ доставки и права оператора. Кандидатов для сертификата OCR проверьте при выдаче в 4.019. На этапе 0 не создавайте файлы УЦ и не подавайте заявку. Для документации по HTTP сертификат OCR и подключение к LiteLLM можно отложить.
 
 ## После разбора этапа 0
 
@@ -1418,9 +1268,166 @@ PY
 
 В браузере VDI при подтверждённом разрешении имени откройте `https://ocr.delta.local/v2/docs`. Если имя не подтверждено, откройте **`https://10.77.95.68/v2/docs`**. Браузер должен доверять цепочке и подтвердить IP по SAN. При предупреждении сертификата остановитесь. Настройка curl на браузер не распространяется. Проверьте отображение схем и описаний POST и GET, загрузку JS с того же узла без CDN. Не вводите ключи в RapiDoc и не нажимайте TRY. Зафиксируйте результат документации отдельно от проверки модели.
 
-## 5. Linux ВМ · подключение LiteLLM
+## 5. Подключение LiteLLM (4.013)
 
-Перед шагом 5 подтвердите `FILE=HTTP_401` и `SSH_EXIT=0` в 0.5. Если файла УЦ нет, выполните 0.6 и 0.9 и повторите 0.5. Для шага 5 нужен действующий виртуальный ключ OCR из защищённого хранилища. Разрешена **только `qwen3.8`** без thinking и внешнего fallback. Требуется активная Qwen3.8-27B FP8 с поддержкой изображений. Мастер-ключ LiteLLM, ключ vLLM и входящий ключ Стройбата не подходят. `qwen3.8-ocr` зарезервирован для конечного варианта после обучения и приёмки LoRA.
+Приступайте после проверки документации на шаге 4.А. В первом окне Git Bash на VDI выполните 5.А. Второе окно с SSH-сеансом шага 3 оставьте открытым для 5.Б. Сертификат HTTPS для входящих запросов OCR и результат подбора шаблонов в 0.8 не влияют на доверие к шлюзу.
+
+### 5.А. Windows VDI → ВМ · установка открытого корня LiteLLM
+
+В первом окне Git Bash на VDI повторите блок 0.5. Если доверенный файл уже подготовлен, его происхождение подтверждено и получены `FILE=HTTP_401` и `SSH_EXIT=0`, переходите к 5.Б. Если файла нет, проверьте корень по 0.6 и выполните блок ниже. При ошибке проверки существующего файла остановитесь и проверьте его происхождение и доступность.
+
+**Этот блок изменяет ВМ.** Выполняйте только с правом записи через sudo и после успешного 0.6 (`ROOT=UNIQUE`, `CORP_CA=HTTP_401`, `SSH_EXIT=0`). Если срок ключа истёк, повторите блок Б подготовки SSH. Вставьте блок целиком в Git Bash на VDI. Введите пароль Linux только в штатном запросе sudo. Не включайте трассировку. При отсутствии полномочий остановитесь перед этим блоком.
+
+Из `LocalMachine\Root` по SSH передаётся только открытый сертификат. Блок сверяет SHA-256 исходного DER на VDI и ВМ, проверяет имя и цепочку шлюза без ключа, затем создаёт при необходимости каталог `/srv/act-pki` и файл `ca.pem`. Системное доверие, серверный ключ и сертификат OCR не меняются. Ни установка пакетов, ни перезапуск сервисов не выполняются.
+
+```bash
+(
+  set +x +e +u +a
+  trap - ERR
+  echo BEGIN_GATEWAY_CA_INSTALL
+  trap 'echo END_GATEWAY_CA_INSTALL' EXIT
+  [[ $(timeout --version 2>/dev/null) == *coreutils* ]] || { echo ROOT=NO_TIMER; exit 1; }
+  data=$(MSYS2_ARG_CONV_EXCL='*' timeout -k 3 25 powershell.exe -NoProfile -NonInteractive -Command "$(cat <<'PS'
+$ErrorActionPreference = 'Stop'
+$now = Get-Date
+$roots = @(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' | Where-Object {
+  $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -eq 'delta-AUS-CA' -and
+  $_.NotBefore -le $now -and $now -lt $_.NotAfter -and
+  $_.Subject -eq $_.Issuer -and
+  $_.Extensions['2.5.29.19'].CertificateAuthority
+})
+if ($roots.Count -eq 1) {
+  $der = $roots[0].RawData
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try { $hex = [BitConverter]::ToString($sha.ComputeHash($der)).Replace('-', '') }
+  finally { $sha.Dispose() }
+  $hex + ':' + [Convert]::ToBase64String($der)
+} elseif ($roots.Count -eq 0) { 'NO_MATCH' }
+else { 'AMBIGUOUS' }
+PS
+)" </dev/null 2>/dev/null) || { echo ROOT=UNAVAILABLE; exit 1; }
+  data=${data%$'\r'}
+  if [[ $data == NO_MATCH || $data == AMBIGUOUS ]]; then echo "ROOT=$data"; exit 1; fi
+  [[ ${#data} -le 32833 && $data =~ ^([A-F0-9]{64}):(MI[A-Za-z0-9+/]+=*)$ ]] || { echo ROOT=INVALID; exit 1; }
+  digest=${BASH_REMATCH[1]}
+  public_ca=${BASH_REMATCH[2]}
+  unset data
+  echo ROOT=UNIQUE
+  host=("${ocr_ssh[@]}" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no
+        -o ForwardAgent=no -o ClearAllForwardings=yes -o Hostname=10.77.95.68
+        -o HostKeyAlias=ocr.delta.local -o ConnectTimeout=8 -o ServerAliveInterval=5
+        -o ServerAliveCountMax=2 -p 22 ocr.delta.local)
+  check=$(cat <<'PY'
+import base64, hashlib, http.client, os, pathlib, ssl, sys, tempfile
+
+def verify():
+    dest = pathlib.Path("/srv/act-pki/ca.pem")
+    before = sys.argv[2] == "before"
+    if before:
+        der = base64.b64decode(sys.stdin.buffer.read(32769).strip(), validate=True)
+    else:
+        der = ssl.PEM_cert_to_DER_cert(dest.read_text("ascii"))
+    if hashlib.sha256(der).hexdigest().upper() != sys.argv[1]:
+        sys.exit("SHA256=MISMATCH")
+    if before:
+        ctx = ssl.create_default_context(cadata=der)
+    else:
+        ctx = ssl.create_default_context(cafile=str(dest))
+    ctx.hostname_checks_common_name = False
+    conn = http.client.HTTPSConnection("llmgate.delta.local", 8443, context=ctx, timeout=7)
+    try:
+        conn.request("GET", "/v1/models")
+        code = conn.getresponse().status
+    finally:
+        conn.close()
+    if code != 401:
+        sys.exit("GATEWAY=CHECK")
+    if before:
+        if dest.parent.exists() and not os.access(dest.parent, os.X_OK):
+            sys.exit("DIRECTORY=CHECK")
+        with tempfile.NamedTemporaryFile(dir="/tmp", prefix="act-ca-", delete=False) as f:
+            f.write(der)
+        print(f.name)
+    else:
+        print("SHA256=OK")
+        print("FILE=HTTP_401")
+
+try:
+    verify()
+except ssl.SSLCertVerificationError as exc:
+    sys.exit("VERIFY_" + str(exc.verify_code))
+except (OSError, ValueError, http.client.HTTPException):
+    sys.exit("GATEWAY_OR_FILE=CHECK")
+PY
+)
+  tmp=$(printf '%s\n' "$public_ca" | timeout -k 3 40 ssh -T "${host[@]}" \
+    "timeout 25 python3 -IBS -c '$check' $digest before") || { echo BEFORE=FAILED; exit 1; }
+  unset public_ca
+  [[ $tmp =~ ^/tmp/act-ca-[a-z0-9_]{8}$ ]] || { echo BEFORE=UNKNOWN; exit 1; }
+  echo BEFORE=OK
+  put=$(cat <<'PY'
+import hashlib, os, pathlib, ssl, stat, sys, tempfile
+
+def safe(path, kind):
+    s = path.lstat()
+    if not kind(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022:
+        sys.exit("CA_FILE=UNSAFE")
+
+def install():
+    der = sys.stdin.buffer.read(32769)
+    if len(der) > 32768 or hashlib.sha256(der).hexdigest().upper() != sys.argv[1]:
+        sys.exit("SHA256=MISMATCH")
+    pem = ssl.DER_cert_to_PEM_cert(der).encode("ascii")
+    folder = pathlib.Path("/srv/act-pki")
+    safe(folder.parent, stat.S_ISDIR)
+    os.umask(0o022)
+    folder.mkdir(mode=0o711, exist_ok=True)
+    safe(folder, stat.S_ISDIR)
+    dest = folder / "ca.pem"
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+        name = f.name
+        try:
+            f.write(pem)
+            f.flush()
+            os.fchmod(f.fileno(), 0o644)
+            os.fsync(f.fileno())
+            try:
+                os.link(name, dest)
+            except FileExistsError:
+                safe(dest, stat.S_ISREG)
+                if dest.stat().st_size != len(pem) or dest.read_bytes() != pem:
+                    sys.exit("CA_FILE=CONFLICT")
+                return "PRESENT"
+            return "CREATED"
+        finally:
+            os.unlink(name)
+
+try:
+    print("CA_FILE=" + install())
+except (OSError, ValueError):
+    sys.exit("CA_FILE=CHECK")
+PY
+)
+  ssh -tt "${host[@]}" "set -e
+    exec 3< '$tmp'
+    rm -- '$tmp'
+    sudo /usr/bin/python3 -IBS -c '$put' $digest <&3" || {
+      echo INSTALL=CHECK
+      timeout 15 ssh -T "${host[@]}" "rm -f -- '$tmp'" </dev/null 2>/dev/null || echo TEMP=CLEANUP_UNKNOWN
+      exit 1
+    }
+  timeout -k 3 40 ssh -T "${host[@]}" "timeout 25 python3 -IBS -c '$check' $digest after" </dev/null
+  echo "SSH_EXIT=$?"
+) || :
+```
+
+- Ожидаются `ROOT=UNIQUE`, `BEFORE=OK`, `CA_FILE=CREATED` или `CA_FILE=PRESENT`, затем `SHA256=OK`, `FILE=HTTP_401` и `SSH_EXIT=0`. Повторная проверка читает файл без sudo. После установки повторите 0.5 в том же окне. Для перехода к 5.Б нужны `FILE=HTTP_401` и `SSH_EXIT=0`. Занятый nginx порт 18080 ожидаем. При `FILE=HTTP_401` ошибка системного доверия сама по себе не мешает подключению с указанным файлом.
+- `PRESENT` означает, что файл уже совпадает. `CONFLICT` означает другое содержимое. `UNSAFE` указывает на ссылку, неподходящего владельца, тип или права. Блок не заменяет существующий файл и не расширяет права существующего каталога. Для нового каталога задаются права 0711, для открытого сертификата 0644. Не меняйте права закрытого ключа OCR.
+- При ошибке, несовпадении суммы, обрыве или отсутствии любой ожидаемой строки остановитесь до ввода ключа LiteLLM. Временная копия открытого DER в `/tmp` доступна только пользователю SSH и удаляется перед sudo. При обрыве она может остаться. После `CREATED` файл остаётся и при сбое повторной проверки. Повторите 0.6 и 5.А, не удаляйте существующие файлы и не отключайте проверку TLS. Сохраните только статусы внутри контура.
+
+### 5.Б. Linux ВМ · подключение API к LiteLLM
+
+Только после успешной проверки файла в 5.А вернитесь во второе окно с SSH-сеансом шага 3. Для 5.Б нужен действующий виртуальный ключ OCR из защищённого хранилища. Разрешена **только `qwen3.8`** без thinking и внешнего fallback. Требуется активная Qwen3.8-27B FP8 с поддержкой изображений. Мастер-ключ LiteLLM, ключ vLLM и входящий ключ Стройбата не подходят. `qwen3.8-ocr` зарезервирован для конечного варианта после обучения и приёмки LoRA.
 
 Блок проверяет DNS, наличие файла УЦ шлюза, TLS на `llmgate.delta.local:8443`, отказ без ключа и список моделей с ключом из контейнера api. Прямой маршрут OCR → `llm.delta.local:8000` запрещён. Статус запрета берётся из действующей сетевой политики. Если подтверждение недоступно, зафиксируйте `GPU_POLICY_UNKNOWN`. Доступность шлюза сама по себе запрет не доказывает. Без разрешённого маршрута, доверенных УЦ или ключа оставьте сервис в режиме шага 4.
 
@@ -1612,7 +1619,8 @@ RapiDoc в браузере, POST и GET видны, CDN не требуется
 
 2. Процессор — дата, время с часовым поясом, оператор, тот же тег и SHA-1
 Статус правила запрета прямого доступа к GPU, версия vLLM, ревизия Qwen3.8
-MODELS_NO_KEY / MODELS_HTTP / MODEL_OK / повтор шага 4
+5.А — статус установки или ранее проверенный файл, FILE=HTTP_401, SSH_EXIT=0
+5.Б — MODELS_NO_KEY / MODELS_HTTP / MODEL_OK / повтор шага 4
 START с тестовым ID / AUTH_OK / POST_HTTP / GET_HTTP со статусами и длительностью
 OCR_CHAT_HTTP_200_15M / LiteLLM — число успешных вызовов OCR на qwen3.8 за интервал, внутренний маршрут подтверждён да/нет
 

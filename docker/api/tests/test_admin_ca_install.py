@@ -1,4 +1,4 @@
-"""Этапы 0.8–0.9 из инструкции. Только локальные имитаторы и временная файловая система."""
+"""Обследование 0.8 и установка УЦ в 5.А. Только локальные имитаторы и временная файловая система."""
 import base64
 import hashlib
 import os
@@ -15,13 +15,42 @@ DOC = (Path(__file__).resolve().parents[3] / "docs/admin-first-start.md").read_t
 
 
 def block(section):
-    text = DOC.split(f"## {section}. ", 1)[1].split("\n## ", 1)[0]
+    text = re.split(r"^#{2,3} ", DOC.split(f"## {section}. ", 1)[1], maxsplit=1, flags=re.M)[0]
     code, = re.findall(r"^```bash\n(.*?)^```$", text, re.S | re.M)
     return code
 
 
 TEMPLATES = block("0.8")
-INSTALL = block("0.9")
+INSTALL = block("5.А")
+
+
+def test_stage_zero_stops_before_changes():
+    stage = DOC.split("## 0. ", 1)[1].split("## 1. ", 1)[0]
+    assert re.findall(r"^## (0\.\d+)\. ", stage, re.M) == [f"0.{i}" for i in range(1, 9)]
+    commands = "\n".join(re.findall(r"^```bash\n(.*?)^```$", stage, re.S | re.M))
+    assert "0.9" not in DOC
+    assert "BEGIN_OCR_TEMPLATES" in commands
+    assert "BEGIN_GATEWAY_CA_INSTALL" not in commands
+    assert not re.search(r"\b(install|mkdir|touch|rm|tee|chmod|chown|NamedTemporaryFile|"
+                         r"unlink|fchmod|write_bytes|write_text|Import-Certificate|certreq(?!\.exe powershell\.exe))\b", commands, re.I)
+    assert not re.search(r"sudo\s+-(?:v|k|K)\b", commands)
+    assert "sudo -N -- /bin/bash --noprofile --norc -s <<'READ_ONLY'" in commands
+    assert "sudo -n " not in commands
+    assert not re.search(r"\bdocker (?:run|up|start|restart|pull|load(?! --help))\b", commands)
+
+
+def test_step_five_checks_ca_before_key():
+    prefix, step = DOC.split("## 5. ", 1)
+    step = step.split("## 6. ", 1)[0]
+    assert DOC.count("BEGIN_GATEWAY_CA_INSTALL") == 1
+    assert "BEGIN_GATEWAY_CA_INSTALL" not in prefix
+    _, prepare = step.split("### 5.А. ", 1)
+    prepare, connect = prepare.split("### 5.Б. ", 1)
+    assert INSTALL in prepare and "FILE=HTTP_401" in prepare and "SSH_EXIT=0" in prepare
+    assert "повторите 0.5" in prepare and "LLM_GATEWAY_API_KEY" not in prepare
+    assert connect.index("sudo install") < connect.index('test "$code" = 401') < connect.index("getpass.getpass")
+
+
 STUB = r'''#!/bin/bash
 case "${0##*/}" in
   powershell.exe)

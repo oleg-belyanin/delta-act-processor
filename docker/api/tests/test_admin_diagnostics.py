@@ -52,23 +52,18 @@ case "${0##*/}" in
       *) exit 99 ;;
     esac ;;
   sudo)
-    if [[ $1 == -v ]]; then [[ $CASE != denied ]]; exit; fi
-    [[ $1 == -n ]] || exit 99
-    shift
-    case "$1" in
-      test) shift; test "$@" ;;
-      openssl) exec "$@" ;;
-      df) printf 'avail\n10737418240\n' ;;
-      docker)
-        [[ $CASE != forbidden ]] || exit 1
-        case "$*" in
-          *' version --format '*) echo '28.0.1 1.48 1.48' ;;
-          *' compose version --short') echo 2.30.0 ;;
-          *' info --format '*) echo /PRIVATE ;;
-          *' ps -aq '*) echo PRIVATE ;;
-          *' volume ls '*|*' image ls '*) : ;;
-          *) exit 99 ;;
-        esac ;;
+    [[ $* == '-N -- /bin/bash --noprofile --norc -s' && $CASE != denied ]] || exit 1
+    shift 2
+    exec "$@" ;;
+  df) printf 'avail\n10737418240\n' ;;
+  docker)
+    [[ $CASE != forbidden ]] || exit 1
+    case "$*" in
+      *' version --format '*) echo '28.0.1 1.48 1.48' ;;
+      *' compose version --short') echo 2.30.0 ;;
+      *' info --format '*) echo /PRIVATE ;;
+      *' ps -aq '*) echo PRIVATE ;;
+      *' volume ls '*|*' image ls '*) : ;;
       *) exit 99 ;;
     esac ;;
   systemctl) [[ $CASE != inactive ]] ;;
@@ -79,7 +74,7 @@ esac
 def run(tmp_path, block, scenario):
     for name in "timeout openssl date awk grep".split():
         (tmp_path / name).symlink_to(shutil.which(name))
-    for name in "ssh sudo curl systemctl".split():
+    for name in "ssh sudo curl systemctl docker df".split():
         path = tmp_path / name
         path.write_text(STUB)
         path.chmod(0o700)
