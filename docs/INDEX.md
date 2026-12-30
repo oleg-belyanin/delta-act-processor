@@ -15,7 +15,7 @@
 | Документ | Назначение |
 | --- | --- |
 | [../AGENTS.md](../AGENTS.md) | Обязательные правила работы агентов, границы изменений, данные и Git |
-| [admin-first-start.md](admin-first-start.md) | Самодостаточная инструкция для Windows VDI и Git Bash. Обследование 0–0.8 без изменений, перенос GitHub Release, проверка HTTP и HTTPS по имени или IP, установка корня LiteLLM на шаге 5.А и проверка API |
+| [admin-first-start.md](admin-first-start.md) | Самодостаточная инструкция для Windows VDI и Git Bash. Обследование 0–0.8 без изменений, перенос GitHub Release через CLI или браузер, пилот на Docker 26, проверка HTTP и HTTPS по имени или IP, установка корня LiteLLM на шаге 5.А и проверка API |
 | [implementation-plan.md](implementation-plan.md) | Основной план реализации и ввода сервиса OCR по карточкам |
 | [plan-process.md](plan-process.md) | Формат плана и карточек, статусы, зависимости, время, расщепление и evidence |
 | [plan-testing.md](plan-testing.md) | Контуры и обязательные проверки по типу изменения |

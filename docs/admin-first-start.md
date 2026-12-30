@@ -2,7 +2,9 @@
 
 **Сначала проверьте доступ по SSH. Выполните этап 0 и при необходимости проверки 0.1–0.8. До разбора результатов остановитесь.** Используйте эту инструкцию из ветки `main`. Выпуск для установки — `v2026.12.29.2`. Инструкция внутри архива старее. Для обследования не нужны архив выпуска, Docker на VDI или ключ модели. Этап 0 соответствует карточке 4.015 и завершается проверкой 0.8. Установку корня LiteLLM выполняйте только на шаге 5.А после проверки документации.
 
-**Первый запуск включает HTTP и HTTPS одновременно.** Документация и API по HTTP доступны через nginx на `10.77.95.68:18080` без ожидания сертификата предприятия. Порт 80 сохраняет перенаправление на 443. HTTP передаёт ключи и данные открыто. До старта ограничьте 18080 доверенными источниками в сетевой политике с учётом публикации портов Docker. Используйте только синтетические данные и тестовый ключ. Для LiteLLM всегда нужен HTTPS. Версия архива остаётся прежней, блок шага 3 создаёт дополнение к конфигурации на ВМ. При неподдерживаемой версии Docker или неподтверждённом переносе остановитесь после обследования.
+**Если обследование 0–0.8 завершено и разобрано, выполните только шаг 1 (4.018).** В новом окне Git Bash с выделенным ключом сначала повторите блок Б. После `PREFLIGHT_OK` остановитесь до допуска к переносу.
+
+**Первый запуск включает HTTP и HTTPS одновременно.** Документация и API по HTTP доступны через nginx на `10.77.95.68:18080` без ожидания сертификата предприятия. Порт 80 сохраняет перенаправление на 443. HTTP передаёт ключи и данные открыто. До старта ограничьте 18080 доверенными источниками в сетевой политике с учётом публикации портов Docker. Используйте только синтетические данные и тестовый ключ. Для LiteLLM всегда нужен HTTPS. Версия архива остаётся прежней, блок шага 3 создаёт дополнение к конфигурации на ВМ. При неподдерживаемой версии Docker или неподтверждённом канале доставки остановитесь на шаге 1. В отчёте Trivy этого выпуска для PostgreSQL остаются две находки CRITICAL. Допускается только изолированный синтетический пилот. Не публикуйте порт БД.
 
 ## Подготовка SSH · Git Bash на Windows VDI
 
@@ -296,7 +298,7 @@ VM
 
 - `release_tag` проверяет SHA-1, `archive` и `checksum` проверяют доступ по HEAD без скачивания. При блокировке HEAD потребуется проверка браузером. SSH идёт по закреплённому IP независимо от готовности DNS. `ssh_session=CHECK` возможен при неизвестном ключе хоста, отказе входа или обрыве связи.
 - `cpu8` и `ram32` сверяют 8 логических CPU и минимум 31 ГиБ видимой памяти с учётом резерва ОС. `srv_space` проверяет 500 ГБ ёмкости. Ориентиры свободного места для первичного обследования — 5 ГиБ для /srv и Docker, 3 ГиБ для /tmp, 2 ГиБ для домашнего каталога. Это предварительные оценки. На общем разделе учитывайте суммарный расход.
-- `free_*` означает свободный TCP-порт. `no_*` означает отсутствие соответствующего каталога, контейнеров, томов или образов выпуска. При обнаружении установки ничего не удаляйте. Проверки Docker обращаются к локальному демону только при активной службе. `sudo` показывает наличие утилиты. Пороговые проверки — Ubuntu 24.04, Python 3.12, Docker Engine ≥25 и Compose ≥2.20. Требование выпуска к API Docker проверьте на этапе 0.1. Другую согласованную ОС, права оператора и доступ к закрытым каталогам подтверждают отдельно перед установкой.
+- `free_*` означает свободный TCP-порт. `no_*` означает отсутствие соответствующего каталога, контейнеров, томов или образов выпуска. При обнаружении установки ничего не удаляйте. Проверки Docker обращаются к локальному демону только при активной службе. `sudo` показывает наличие утилиты. Проверки Ubuntu 24.04, Python 3.12, RAM и /srv ориентированы на штатный профиль. Для пилота на Debian 13 проверьте альтернативные пороги на шаге 1. Статусы CHECK для этих ориентиров сами по себе не блокируют пилот.
 - Проверки PKI определяют видимость непустых файлов без чтения ключа. `gateway_401` ожидает HTTP 401 без авторизации при доверенном TLS. Проверка модели и её прав выполняется на шаге 5. Отсутствие доступа к модели не блокирует просмотр документации.
 
 ## 0.1. Windows VDI · уточнение результатов обследования
@@ -402,7 +404,7 @@ VM
 - `SSH_EXIT=0` означает завершение SSH-сеанса. При другом коде данные ВМ могут быть неполными. Отсутствие строки не подтверждает успешную проверку. Сопоставьте ID и версию ОС, Python, видимую память и раздел `/srv` с ориентирами этапа 0. `SRV_GB` показывает полную ёмкость в ГБ, `FREE_GiB` — свободное место в ГиБ.
 - `PKI_DIR=NOT_VISIBLE` означает, что каталог отсутствует или недоступен. `PRESENT` подтверждает только наличие непустого файла. Для доверенного HTTPS OCR нужны `server.crt` и `server.key`, для проверки модели дополнительно `ca.pem`.
 - `SOCKET=NO_WRITE` означает отсутствие права записи в системный сокет Docker в текущей сессии. `WRITABLE` само по себе не доказывает доступность движка. При `ENGINE=UNAVAILABLE` запрос версии не прошёл. `ENGINE=SKIP` означает, что активность службы не подтверждена. Не меняйте права на сокет. До проверки доступа статусы `CHECK` для контейнеров, образов и томов не доказывают их наличие.
-- Для `docker load --platform` нужны `PLATFORM=YES` и версия API не ниже 1.48 у движка (`API`) и клиента (`CLIENT_API`). Одной проверки `vm_engine25` недостаточно.
+- Для `docker load --platform` нужны `PLATFORM=YES` и версия API не ниже 1.48 у движка (`API`) и клиента (`CLIENT_API`). При `PLATFORM=NO` для Docker 26.1.5 с API 1.45 применим отдельный режим шага 3. Одной проверки `vm_engine25` недостаточно.
 
 ## 0.2. Windows VDI · доступ к выпуску и шлюзу
 
@@ -540,7 +542,7 @@ READ_ONLY
 ```
 
 - Для доверенного HTTPS нужны `CERT=PRESENT KEY=PRESENT`, действующий срок, оба SAN и доверенная цепочка. `CA` относится к шагу 5. `MISSING` означает отсутствие файла по указанному пути, `CHECK` и `UNKNOWN` требуют уточнения. При отсутствии OpenSSL или отказе sudo проверка сертификата не подтверждена. Проверка не доказывает соответствие ключа сертификату или доверие браузера. Если оба файла OCR отсутствуют, доступен HTTP по шагу 4.А. При неполной или некорректной паре не устанавливайте её. Проверка работающего nginx обязательна на шаге 4. Самоподписанный сертификат nginx первичную приёмку не проходит.
-- `SUDO_ENGINE` и `SUDO_COMPOSE` относятся только к sudo. Сопоставьте API и `PLATFORM` с требованиями 0.1. Проверьте свободное место и три `NONE`. При `FOUND` ничего не удаляйте. Пропущенные строки и отказ sudo не означают, что объектов нет. Если Docker доступен только с sudo, текущие шаги 1–3 выполнять нельзя. Не меняйте права на сокет или группы.
+- `SUDO_ENGINE` и `SUDO_COMPOSE` относятся только к sudo. Сопоставьте API и `PLATFORM` с требованиями 0.1. Проверьте свободное место и три `NONE`. При `FOUND` ничего не удаляйте. Пропущенные строки и отказ sudo не означают, что объектов нет. Если Docker доступен только с sudo, подтвердите полномочия на шаге 1. Не меняйте права на сокет или группы.
 - Завершите SSH-сеанс командой `exit`. **Остановитесь до разбора результатов.** Повторите затронутые проверки после устранения препятствий. Для документации по HTTP нужны доступ к поставке, совместимая ВМ и Docker, права запуска и ограниченный сетевой доступ к 18080. Не ждите разрешения имени OCR на VDI или выдачи ключа модели.
 
 ## 0.4. Windows VDI · корпоративный УЦ
@@ -913,49 +915,140 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
 
 При отсутствии доверия к хосту или ключа вернитесь к разделу «Подготовка SSH» в начале инструкции. После успешного входа повторите этап 0.
 
-Для выпуска `v2026.12.29.2` отсутствие `--platform` или недостаточная версия API блокирует загрузку. Не пропускайте проверку образов. Отклонения от требований шага 1 к ресурсам, ОС и Python требуют отдельного подтверждения совместимости.
+Только для выпуска `v2026.12.29.2` используйте блок шага 3 из main. Он поддерживает Docker 26.1.5 и проверяет все архивы до первой загрузки. Встроенный в архив `--load-only` требует более нового API. Не удаляйте флаги из сценариев и не задавайте DOCKER_API_VERSION.
 
-Когда ВМ готова, выполните шаги 1–4 для документации, затем 5–6 для процессора. При отсутствии ключа LiteLLM остановитесь после шага 4. Используйте только синтетические данные. На VDI нужны Git Bash и браузер, на Linux ВМ — Docker, Python и права на запуск контейнеров. В шагах 1–6 при ошибке остановитесь и зафиксируйте результат в разделе «Результаты шагов 1–6». Не включайте трассировку команд и не отключайте проверку TLS и SSH.
+После проверки доступа на шаге 1 и допуска к переносу выполните шаги 2–4 для документации, затем 5–6 для процессора. При отсутствии ключа LiteLLM остановитесь после шага 4. Используйте только синтетические данные. На VDI нужны Git Bash и браузер, на Linux ВМ — Docker, Python и права на запуск контейнеров. В шагах 1–6 при ошибке остановитесь и зафиксируйте результат в разделе «Результаты шагов 1–6». Не включайте трассировку команд и не отключайте проверку TLS и SSH.
 
 ## 1. Windows VDI · Git Bash · проверка доступа
 
-Тег `v2026.12.29.2` закреплён в командах. Для чтения публичного GitHub токен не нужен. Ветка `main` обновляется отдельно от тега. Нужна доверенная копия инструкции, поскольку и она, и архив размещены на GitHub.
+До подтверждения канала доставки и прав в 4.018 выполните только шаг 1. Не переносите архив на ВМ. При повторе перед установкой проверьте, что предыдущая попытка не оставила каталогов, контейнеров или томов. Используйте доверенную копию инструкции из main.
+
+**Если Git и curl на VDI не читают GitHub**, в штатном браузере VDI откройте `https://github.com/oleg-belyanin/delta-act-processor/releases/tag/v2026.12.29.2`. Перейдите к коммиту тега, скопируйте полный SHA-1 из адреса страницы коммита. Скачайте из Assets ровно `act-processor-v2026.12.29.2.tar.gz` и `act-processor-v2026.12.29.2.tar.gz.sha256` в отдельную папку, без переименования. В Git Bash задайте путь к папке в формате `/c/Users/…` без кавычек и вставьте скопированный SHA-1. Используйте данные страницы выпуска. При невозможности сверить коммит или скачать оба файла остановитесь.
+
+```bash
+{
+  IFS= read -rp 'Git Bash download directory: ' ocr_release_dir
+  IFS= read -rp 'GitHub commit SHA-1: ' ocr_release_rev
+}
+```
+
+При прямом доступе Git Bash к GitHub пропустите ввод выше. В этом режиме блок скачивает оба вложения во временный каталог VDI и удаляет свои копии при выходе. При переносе загрузка повторится. Для возврата к прямому доступу выполните `unset ocr_release_dir ocr_release_rev`. В обоих случаях выполните блок ниже в том же окне после подготовки SSH. На ВМ пароль sudo вводите только по штатному запросу. Для проверки места в каталоге Docker и доступа к службе в этом шаге запускается системный Python через sudo. Сокет Docker и группы не меняются.
 
 ```bash
 (
   set -euo pipefail
-  for x in git ssh scp curl sha256sum awk mktemp; do command -v "$x" >/dev/null; done
-  git --version
-  GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
-    https://github.com/oleg-belyanin/delta-act-processor.git refs/tags/v2026.12.29.2
-  ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
-    -o ForwardAgent=no -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
-    -o ConnectTimeout=8 -p 22 ocr.delta.local 'set -e
-    uname -sm
-    nproc
-    free -h
-    df -h /srv /tmp "$HOME"
-    python3 --version
-    docker version --format "{{.Server.Version}}"
-    docker compose version
-    docker load --help | grep -- --platform
-    timedatectl show -p NTPSynchronized
-    test "$(getent ahostsv4 ocr.delta.local | cut -d" " -f1 | sort -u)" = 10.77.95.68
-    echo VM_OCR_DNS_OK
-    ss -lnt "( sport = :80 or sport = :443 or sport = :18080 )"
-    test ! -e /srv/act-first
-    test ! -e "$HOME/act-inbox"
-    echo PREFLIGHT_OK'
+  for x in ssh scp sha256sum awk; do command -v "$x" >/dev/null; done
+  f=act-processor-v2026.12.29.2.tar.gz
+  hash=c4bd9f8830660e7cf5207315655d71d79ab2ecf8285f1c6ad28108c8921cf5db
+  rev=f7a4de58d29ab39cdb885daf6d1ec003ea2963a6
+  if [[ -v ocr_release_dir || -v ocr_release_rev ]]; then
+    test -d "${ocr_release_dir:-}" || { echo DIR_ERROR; exit 1; }
+    test "${ocr_release_rev:-}" = "$rev" || { echo TAG_MISMATCH; exit 1; }
+    cd -- "$ocr_release_dir"
+    result=BROWSER_RELEASE_OK
+  else
+    for x in git curl mktemp; do command -v "$x" >/dev/null; done
+    url=https://github.com/oleg-belyanin/delta-act-processor
+    tag=v2026.12.29.2
+    refs=$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
+      "$url.git" "refs/tags/$tag" "refs/tags/$tag^{}")
+    commit=$(awk -v t="refs/tags/$tag" '$2==t {a=$1} $2==t"^{}" {b=$1} END{print b?b:a}' <<<"$refs")
+    test "$commit" = "$rev" || { echo TAG_MISMATCH; exit 1; }
+    umask 077
+    dir=$(mktemp -d)
+    cd "$dir"
+    trap 'rm -f -- "$f" "$f.sha256"; cd / && rmdir -- "$dir"' EXIT
+    for asset in "$f.sha256" "$f"; do
+      curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 1800 \
+        -o "$asset" "$url/releases/download/$tag/$asset"
+    done
+    result=RELEASE_TAG_OK
+  fi
+  for asset in "$f" "$f.sha256"; do
+    [[ -f $asset && ! -L $asset ]] || { echo ASSET_ERROR; exit 1; }
+  done
+  test "$(cat "$f.sha256")" = "$hash  $f" || { echo CHECKSUM_MISMATCH; exit 1; }
+  printf '%s  %s\n' "$hash" "$f" | sha256sum -c -
+  echo "$result"
+  ssh "${ocr_ssh[@]}" -t -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o UpdateHostKeys=no -o ForwardAgent=no -o Hostname=10.77.95.68 -o HostKeyAlias=ocr.delta.local \
+    -o ConnectTimeout=8 -p 22 ocr.delta.local "$(cat <<'REMOTE'
+bash --noprofile --norc -se <<'PREFLIGHT'
+set -euo pipefail
+test "$(uname -sm)" = "Linux x86_64" || { echo ARCH_CHECK; exit 1; }
+test "$(nproc)" -ge 8 || { echo CPU_CHECK; exit 1; }
+test "$(timedatectl show -p NTPSynchronized --value)" = yes || { echo NTP_CHECK; exit 1; }
+test "$(getent ahostsv4 ocr.delta.local | cut -d' ' -f1 | sort -u)" = 10.77.95.68 || { echo VM_OCR_DNS_CHECK; exit 1; }
+echo VM_OCR_DNS_OK
+for path in /srv/act-first /srv/act-processor "$HOME/act-inbox"; do
+  [[ ! -e $path && ! -L $path ]] || { echo DIRECTORY_PRESENT; exit 1; }
+done
+ports=$(ss -H -lnt '( sport = :80 or sport = :443 or sport = :18080 )')
+test -z "$ports" || { echo PORT_BUSY; exit 1; }
+systemctl is-active --quiet docker.service
+sudo -v
+if [[ ! -w /var/run/docker.sock ]]; then
+  env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sudo -n -- docker --host unix:///var/run/docker.sock compose version --short >/dev/null
+fi
+sudo -n python3 -IBS - "$HOME" <<'PY'
+import json, os, re, subprocess, sys
+from pathlib import Path
+
+def check(ok, error):
+    if not ok:
+        sys.exit(error)
+
+def docker(*args):
+    return subprocess.check_output(["docker", "--host", "unix:///var/run/docker.sock", *args],
+                                   text=True, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}).strip()
+
+osinfo = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
+profile = (osinfo["ID"].strip('"'), osinfo["VERSION_ID"].strip('"'), sys.version_info[:2])
+check(profile in (("debian", "13", (3, 13)), ("ubuntu", "24.04", (3, 12))), "OS_PYTHON_CHECK")
+mem = {line.split(":")[0]: int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()}
+check(mem["MemTotal"] >= 15 * 1024**2 and mem["MemAvailable"] >= 4 * 1024**2, "RAM_CHECK")
+info = json.loads(docker("version", "--format", "{{json .}}"))
+pair = [info[k] for k in ("Client", "Server")]
+check(all((v["Os"], v["Arch"]) == ("linux", "amd64") for v in pair), "ENGINE_PLATFORM")
+api = [tuple(map(int, v["ApiVersion"].split("."))) for v in pair]
+if min(api) >= (1, 48) and "--platform" in docker("load", "--help"):
+    print("LOAD_MODE=PLATFORM_FLAG")
+else:
+    check(api == [(1, 45)] * 2 and all(re.fullmatch(r"26\.1\.5(?:[+-].*)?", v["Version"]) for v in pair),
+          "UNSUPPORTED_DOCKER")
+    print("LOAD_MODE=SINGLE_AMD64")
+compose = re.match(r"^v?(\d+)\.(\d+)", docker("compose", "version", "--short"))
+check(compose and tuple(map(int, compose.groups())) >= (2, 20) and "--wait" in docker("compose", "up", "--help"),
+      "COMPOSE_CHECK")
+needed = {}
+root = docker("info", "--format", "{{.DockerRootDir}}")
+check(root.startswith("/"), "DOCKER_ROOT_CHECK")
+for path, gib in ((sys.argv[1], 3), ("/srv", 2), ("/tmp", 1), (root, 8)):
+    dev = os.stat(path).st_dev
+    needed[dev] = needed.get(dev, 0) + gib
+    fs = os.statvfs(path)
+    check(fs.f_bavail * fs.f_frsize >= needed[dev] * 1024**3, "SPACE_CHECK")
+label = "label=com.docker.compose.project=act-first"
+check(not docker("ps", "-aq", "--filter", label) and not docker("volume", "ls", "-q", "--filter", label),
+      "PROJECT_PRESENT")
+print("PILOT_PROFILE_OK")
+PY
+echo PREFLIGHT_OK
+PREFLIGHT
+REMOTE
+)"
 )
 ```
 
-Ожидаются SHA-1 и refs/tags/v2026.12.29.2, Linux x86_64, 8 vCPU, 32 ГБ RAM, SSD 500 ГБ с местом под распаковку и Docker, Python 3.12, Docker с `load --platform`, Compose ≥2.20 с `up --wait`, NTP=yes, `VM_OCR_DNS_OK` на ВМ, только заголовок списка портов и `PREFLIGHT_OK`. Проверьте свободное место также на разделе данных Docker. Нужны Bash, sudo, tar, iproute2 и coreutils на ВМ. При отсутствии curl на ВМ проверьте шлюз через Python на этапе 0.2. На VDI curl обязателен. При существующей установке или занятых портах не продолжайте.
+Ожидаются `BROWSER_RELEASE_OK` либо `RELEASE_TAG_OK`, затем `VM_OCR_DNS_OK`, `LOAD_MODE=SINGLE_AMD64` для Docker 26.1.5 или `LOAD_MODE=PLATFORM_FLAG` при API ≥1.48, `PILOT_PROFILE_OK` и `PREFLIGHT_OK`. Отсутствие любой требуемой строки или ошибка блокирует перенос. На ВМ нужны Bash, sudo, tar, iproute2 и coreutils. curl на ВМ не требуется. Шаг 1 не загружает образы. Сохраните во внутреннем протоколе только статусы. Для 4.018 остановитесь здесь. При ошибке пути или суммы проверьте имена загрузок и коммит тега. При ошибке sudo не запускайте установку от root и не меняйте права на сокет.
+
+Для синтетического пилота допустимы Debian 13 с Python 3.13 либо Ubuntu 24.04 с Python 3.12, x86_64, 8 vCPU, 16 ГБ RAM (видно от 15 ГиБ, доступно от 4 ГиБ), Compose ≥2.20 с `up --wait`. Резерв свободного места в ГиБ учитывается по файловым системам — 3 для домашнего каталога, 2 для /srv, 1 для /tmp и 8 для Docker. На общем разделе нужно 14 ГиБ. Выполняйте одно синтетическое задание за раз, максимум две страницы. Для штатного ввода по-прежнему нужны 32 ГБ RAM и SSD 500 ГБ.
 
 Сеть должна разрешать VDI → GitHub и загрузку вложений Releases в окно передачи, VDI → ВМ по SSH 22, HTTP 18080 и HTTPS 443. На ВМ разрешены только согласованные клиенты, 80 для перенаправления, 443 для HTTPS и 18080 для HTTP API. Запрещены внешний интернет у runtime, публикация БД и внутренних портов приложения. Для первичной передачи GitLab, Harbor и Artifact Keeper не нужны.
 
 ## 2. Windows VDI · Git Bash · перенос
 
-Блок сам находит коммит тега через Git, скачивает архив с образами и файл SHA-256 из GitHub Releases в новый временный каталог VDI и сверяет их со значениями проверенного выпуска. Исходники ZIP и tar.gz из раздела Source code не используются. При любой ошибке скачивания или сравнения передача не начинается.
+После допуска к переносу выполните блок в окне шага 1. При заданных переменных браузерного пути он повторно проверит SHA-1 и локальные файлы. Иначе он проверит тег через Git и скачает вложения по HTTPS. Исходники ZIP и tar.gz из раздела Source code не используются. При любой ошибке скачивания или сравнения передача не начинается.
 
 ```bash
 (
@@ -965,17 +1058,23 @@ ssh "${ocr_ssh[@]}" -T -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHost
   v=v2026.12.29.2
   rev=f7a4de58d29ab39cdb885daf6d1ec003ea2963a6
   sum=c4bd9f8830660e7cf5207315655d71d79ab2ecf8285f1c6ad28108c8921cf5db
-  refs=$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
-    "https://github.com/$repo.git" "refs/tags/$v" "refs/tags/$v^{}")
-  commit=$(awk -v t="refs/tags/$v" '$2==t {a=$1} $2==t"^{}" {b=$1} END{print b?b:a}' <<<"$refs")
-  [[ $commit == "$rev" ]] || { echo TAG_MISMATCH; exit 1; }
   b="act-processor-$v.tar.gz"
-  work=$(mktemp -d)
-  cd "$work"
-  for f in "$b.sha256" "$b"; do
-    curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 1800 \
-      -o "$f" "https://github.com/$repo/releases/download/$v/$f"
-  done
+  if [[ -v ocr_release_dir || -v ocr_release_rev ]]; then
+    [[ ${ocr_release_rev:-} == "$rev" && -d ${ocr_release_dir:-} ]] || { echo TAG_OR_DIR_MISMATCH; exit 1; }
+    cd -- "$ocr_release_dir"
+    for f in "$b" "$b.sha256"; do [[ -f $f && ! -L $f ]]; done
+  else
+    refs=$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code \
+      "https://github.com/$repo.git" "refs/tags/$v" "refs/tags/$v^{}")
+    commit=$(awk -v t="refs/tags/$v" '$2==t {a=$1} $2==t"^{}" {b=$1} END{print b?b:a}' <<<"$refs")
+    [[ $commit == "$rev" ]] || { echo TAG_MISMATCH; exit 1; }
+    work=$(mktemp -d)
+    cd "$work"
+    for f in "$b.sha256" "$b"; do
+      curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 1800 \
+        -o "$f" "https://github.com/$repo/releases/download/$v/$f"
+    done
+  fi
   [[ $(cat "$b.sha256") == "$sum  $b" ]] || { echo CHECKSUM_MISMATCH; exit 1; }
   printf '%s  %s\n' "$sum" "$b" | sha256sum -c -
   host=ocr.delta.local
@@ -1011,7 +1110,7 @@ ssh "${ocr_ssh[@]}" -o ClearAllForwardings=yes -o BatchMode=yes -o StrictHostKey
   b="$PWD/$d.tar.gz"
   [[ $(cat "$b.sha256") == "$sum  $d.tar.gz" ]] || { echo CHECKSUM_MISMATCH; exit 1; }
   printf '%s  %s\n' "$sum" "$b" | sha256sum -c -
-  test ! -e "$d"
+  test ! -e "$d"; test ! -L "$d"
   tar -xzf "$b"
   python3 - "$d/manifest.json" "$v" "$rev" <<'PY'
 import json, sys
@@ -1026,7 +1125,151 @@ PY
   umask 022
   tar -xzf "$d/source/$d-source.tar.gz" -C /srv/act-first
   cd /srv/act-first
-  python3 scripts/verify_release.py "$b" --load-only
+  sudo -v
+  python3 -IBS - "${b%.tar.gz}" "$rev" <<'PY'
+import hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile
+from contextlib import ExitStack
+from pathlib import Path
+
+VERSION = "v2026.12.29.2"
+SUMS = "17e619912665092d9b630420d018e409ea6da4600153f3b850030b30da0cad15"
+SERVICES = {"api": "api", "frontend": "frontend", "nginx": "nginx", "db": "postgres"}
+HOST = "unix:///var/run/docker.sock"
+
+def require(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
+
+def docker(*args, stream=None):
+    cmd = ["docker", "--host", HOST, *args]
+    if not os.access("/var/run/docker.sock", os.W_OK):
+        cmd = ["sudo", "-n", "--", *cmd]
+    return subprocess.check_output(cmd, stdin=stream or subprocess.DEVNULL,
+                                   env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}, text=True)
+
+def mode():
+    info = json.loads(docker("version", "--format", "{{json .}}"))
+    api = []
+    for item in (info["Client"], info["Server"]):
+        require((item["Os"], item["Arch"]) == ("linux", "amd64"), "ENGINE_PLATFORM")
+        api.append(tuple(map(int, item["ApiVersion"].split("."))))
+    if min(api) >= (1, 48) and "--platform" in docker("load", "--help"):
+        return ["--platform", "linux/amd64"]
+    require(api == [(1, 45)] * 2 and all(re.fullmatch(r"26\.1\.5(?:[+-].*)?", info[k]["Version"])
+            for k in ("Client", "Server")), "UNSUPPORTED_DOCKER")
+    return []
+
+def sha(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+def validate(stream, image):
+    ref = image["reference"]
+    with tarfile.open(fileobj=stream, mode="r:") as t:
+        names = set()
+        for member in t:
+            require(member.name not in names and (member.isfile() or member.isdir())
+                    and not member.name.startswith("/") and ".." not in Path(member.name).parts, "TAR_ENTRY")
+            names.add(member.name)
+        def read(name):
+            with t.extractfile(name) as f:
+                return json.load(f)
+        def blob(desc, layer=False):
+            digest = desc["digest"]
+            require(re.fullmatch(r"sha256:[a-f0-9]{64}", digest), "BLOB_NAME")
+            path = "blobs/sha256/" + digest[7:]
+            require(t.getmember(path).size == desc["size"], "BLOB_SIZE")
+            with t.extractfile(path) as f:
+                if layer:
+                    require("sha256:" + hashlib.file_digest(f, "sha256").hexdigest() == digest, "LAYER_DIGEST")
+                    return path
+                raw = f.read()
+                require(sha(raw) == digest, "BLOB_DIGEST")
+                return json.loads(raw)
+        records, entries = read("manifest.json"), read("index.json")["manifests"]
+        require(len(records) == len(entries) == 1, "AMBIGUOUS_IMAGE")
+        record, entry = records[0], entries[0]
+        require(entry["mediaType"] == "application/vnd.oci.image.manifest.v1+json", "NESTED_INDEX")
+        platform = {"os": "linux", "architecture": "amd64"}
+        require(entry.get("platform", platform) == platform, "INDEX_PLATFORM")
+        repo, tag = ref.split(":")
+        require(record["RepoTags"] == [ref] and entry["annotations"]["io.containerd.image.name"] == "docker.io/library/" + ref
+                and entry["annotations"]["org.opencontainers.image.ref.name"] == tag, "TAG_MISMATCH")
+        repos = read("repositories")
+        require(list(repos) == [repo] and list(repos[repo]) == [tag], "EXTRA_TAG")
+        manifest = blob(entry)
+        config = blob(manifest["config"])
+        require(all(obj[k] == val for obj in (config, image) for k, val in platform.items())
+                and not config.get("variant"), "FOREIGN_PLATFORM")
+        require(manifest["config"]["digest"] == image["image_id"]
+                and record["Config"] == "blobs/sha256/" + image["image_id"][7:], "CONFIG_DIGEST")
+        layers = manifest["layers"]
+        require(layers and all(x["mediaType"] == "application/vnd.oci.image.layer.v1.tar" for x in layers)
+                and record["Layers"] == [blob(x, True) for x in layers]
+                and config["rootfs"]["diff_ids"] == [x["digest"] for x in layers], "LAYER_MISMATCH")
+        return manifest, entry["digest"]
+
+def verify_loaded(image, manifest, digest):
+    actual, = json.loads(docker("image", "inspect", image["reference"]))
+    require((actual["Os"], actual["Architecture"]) == ("linux", "amd64") and not actual.get("Variant"),
+            "LOADED_PLATFORM")
+    require(actual["Id"] == image["image_id"] and image["reference"] in actual["RepoTags"], "LOADED_ID")
+    # Слои в этом выпуске несжатые. Восстанавливаем OCI-манифест по ID и DiffID из Engine.
+    manifest["config"]["digest"] = actual["Id"]
+    for desc, diff in zip(manifest["layers"], actual["RootFS"]["Layers"], strict=True):
+        desc["digest"] = diff
+    require(sha(json.dumps(manifest, separators=(",", ":")).encode()) == digest, "LOADED_OCI_DIGEST")
+    print("OK", image["reference"], actual["Id"], "OCI", digest, flush=True)
+
+def load_all(root, images):
+    require(len(images) == 4 and {im["service"] for im in images} == SERVICES.keys(), "IMAGE_SET")
+    options = mode()
+    existing = dict(line.split() for line in docker("image", "ls", "--no-trunc", "--format",
+                    "{{.Repository}}:{{.Tag}} {{.ID}}").splitlines())
+    with ExitStack() as stack:
+        ready = []
+        for image in images:
+            name = SERVICES[image["service"]]
+            ref = f"act-processor-{name}:{VERSION}"
+            require(image["reference"] == ref and image["archive"] == f"images/{name}.tar", "WRONG_IMAGE")
+            require(existing.get(ref, image["image_id"]) == image["image_id"], "TAG_CONFLICT")
+            if name != "postgres":
+                build = json.loads((root / "build" / (name + ".json")).read_bytes())
+                require(build["containerimage.digest"] == image["digest"] == image["image_id"], "BUILD_DIGEST")
+            else:
+                require(image["digest"] == "sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42",
+                        "POSTGRES_SOURCE")
+            stream = stack.enter_context(tempfile.TemporaryFile(dir=root))
+            with (root / image["archive"]).open("rb") as src:
+                shutil.copyfileobj(src, stream, 1024 * 1024)
+            stream.seek(0)
+            require(hashlib.file_digest(stream, "sha256").hexdigest() == image["sha256"], "IMAGE_SHA256")
+            stream.seek(0)
+            ready.append((image, stream, *validate(stream, image)))
+        print("ALL_IMAGES_CHECKED", "PLATFORM_FLAG" if options else "SINGLE_AMD64", flush=True)
+        for image, stream, manifest, digest in ready:
+            stream.seek(0)
+            docker("load", *options, stream=stream)
+            verify_loaded(image, manifest, digest)
+
+def main(root, rev):
+    sys.path.insert(0, str(Path("scripts").resolve()))
+    import verify_release as v
+    require(v.sha256_file(root / "SHA256SUMS") == SUMS, "SUMS_MISMATCH")
+    require(v.verify_sha256sums(root) == 19, "CHECKSUM_COUNT")
+    m = json.loads((root / "manifest.json").read_bytes())
+    source = m["source"]
+    require(m["version"] == Path("VERSION").read_text().strip() == VERSION and m["platform"] == "linux/amd64"
+            and source["commit_sha"] == rev and source["worktree_dirty"] is False, "MANIFEST_MISMATCH")
+    archive = root / source["archive"]
+    require(v.sha256_file(archive) == source["sha256"], "SOURCE_SHA256")
+    v.assert_safe_source_archive(archive)
+    v.verify_reports(root, m)
+    load_all(root, m["images"])
+    print("OFFLINE RELEASE VERIFIED")
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), sys.argv[2])
+PY
 # BEGIN_HTTP_CONFIG
   set -C
   umask 022
@@ -1109,25 +1352,34 @@ HTTP_COMPOSE
 )
 ```
 
-Продолжайте только после `MANIFEST_OK`, четырёх строк `OK act-processor-...` с Image ID и digest, `OFFLINE RELEASE VERIFIED`. Дальше используется отдельный проект `act-first`. Убедитесь, что проекта и его томов ещё нет. Команды рассчитаны на выделенную ВМ с обычным Docker без переназначения UID. Значения секретов генерируются на ВМ, не выводятся. Храните их только внутри контура по правилам управления секретами.
+Продолжайте только после `MANIFEST_OK`, `ALL_IMAGES_CHECKED` с режимом шага 1, четырёх строк `OK act-processor-...` с Image ID и дайджестом OCI, `OFFLINE RELEASE VERIFIED` и успешного окончания блока. На Docker 26.1.5 команда получает только заранее проверенные одноплатформенные данные через стандартный ввод. Для API ≥1.48 сохраняется `--platform linux/amd64`. При ошибке загрузки автоматического перехода в другой режим нет.
+
+При несовпадении суммы, платформы, тега или идентификатора остановитесь. До `ALL_IMAGES_CHECKED` импорта не происходит. При обрыве позднее часть образов может уже находиться в Docker. Не запускайте Compose без отметки `.verified`, не очищайте Docker и не повторяйте создание каталога поверх существующей установки. Зафиксируйте последний успешный статус. При частичном импорте остановитесь до разбора. Не создавайте отметку вручную.
+
+Дальше используется отдельный проект `act-first`. Убедитесь, что проекта и его томов ещё нет. Команды рассчитаны на выделенную ВМ с обычным Docker без переназначения UID. Значения секретов генерируются на ВМ, не выводятся. Храните их только внутри контура по правилам управления секретами.
 
 ```bash
 set +x
 cd /srv/act-first
+docker_first() {
+  local cmd=(docker --host unix:///var/run/docker.sock)
+  if [[ ! -w /var/run/docker.sock ]]; then cmd=(sudo -- "${cmd[@]}"); fi
+  env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "${cmd[@]}" "$@"
+}
 compose_first() {
-  env -i HOME="$HOME" PATH="$PATH" docker compose -p act-first --env-file .env \
+  docker_first compose -p act-first --env-file .env \
     -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.release.yml -f docker-compose.http.yml "$@"
 }
 (
   set -euo pipefail
   test "$PWD" = /srv/act-first
   test -f .verified
-  existing=$(docker ps -aq --filter label=com.docker.compose.project=act-first)
-  volumes=$(docker volume ls -q --filter label=com.docker.compose.project=act-first)
+  existing=$(docker_first ps -aq --filter label=com.docker.compose.project=act-first)
+  volumes=$(docker_first volume ls -q --filter label=com.docker.compose.project=act-first)
   test -z "$existing$volumes"
   umask 077
   v=$(cat VERSION)
-  gid=$(docker run --rm --pull never --network none --entrypoint id "act-processor-nginx:$v" -g)
+  gid=$(docker_first run --rm --pull never --network none --entrypoint id "act-processor-nginx:$v" -g)
   sudo install -d -m 0750 -g "$gid" docker/nginx/certs
   if sudo test ! -e /srv/act-pki/server.crt && sudo test ! -e /srv/act-pki/server.key; then
     echo OCR_TLS_PENDING
@@ -1149,6 +1401,8 @@ compose_first() {
     echo 'TLS_SERVER_NAME=ocr.delta.local'
     echo 'LLM_GATEWAY_BASE_URL=https://llmgate.delta.local:8443'
     echo 'LLM_GATEWAY_MODEL=qwen3.8'
+    echo 'OCR_MAX_INFLIGHT=1'
+    echo 'API_V2_WORKER_CONCURRENCY=1'
   } > .env
   compose_first config --quiet
   compose_first up -d --no-build --pull never --wait --wait-timeout 240
@@ -1156,7 +1410,7 @@ compose_first() {
 )
 ```
 
-Ожидаются `healthy` у db, api, frontend, nginx. Публикация портов хоста разрешена только у nginx. Проверьте в выводе `10.77.95.68:18080->18080/tcp` и публикацию 80 и 443. До шага 5 ключ шлюза отсутствует. Просмотр документации работает, вызовы распознавания пока не выполняйте. При новом SSH-входе повторите только `cd` и определение `compose_first` из начала блока.
+Ожидаются `healthy` у db, api, frontend, nginx. Публикация портов хоста разрешена только у nginx. Проверьте в выводе `10.77.95.68:18080->18080/tcp` и публикацию 80 и 443. До шага 5 ключ шлюза отсутствует. Просмотр документации работает, вызовы распознавания пока не выполняйте. При новом SSH-входе повторите только `cd` и определения `docker_first` и `compose_first` из начала блока.
 
 ## 4. Проверка документации и первый отчёт
 
@@ -1224,7 +1478,7 @@ PY
 (
   set -euo pipefail
   cd /srv/act-first
-  gid=$(docker run --rm --pull never --network none --entrypoint id "act-processor-nginx:$(cat VERSION)" -g)
+  gid=$(docker_first run --rm --pull never --network none --entrypoint id "act-processor-nginx:$(cat VERSION)" -g)
   for f in server.crt server.key; do
     sudo test ! -e "docker/nginx/certs/$f"
     sudo test -s "/srv/act-pki/$f"
@@ -1595,7 +1849,7 @@ GPU
 (
   set -euo pipefail
   cd /srv/act-first
-  env -i HOME="$HOME" PATH="$PATH" docker compose -p act-first --env-file .env \
+  docker_first compose -p act-first --env-file .env \
     -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.release.yml \
     up -d --no-deps --no-build --pull never --force-recreate --wait nginx
 )
@@ -1610,8 +1864,9 @@ GPU
 ```text
 1. Документация — дата, время с часовым поясом, оператор
 Git / Linux / Python / Docker / Compose, CPU, RAM, свободное место, DNS ВМ, NTP, порты
-PREFLIGHT_OK / TRANSFER_OK с тегом, SHA-1, SHA-256 / MANIFEST_OK
-4 строки OK act-processor-… с Image ID и digest / OFFLINE RELEASE VERIFIED
+BROWSER_RELEASE_OK или RELEASE_TAG_OK / VM_OCR_DNS_OK / LOAD_MODE / PILOT_PROFILE_OK / PREFLIGHT_OK
+TRANSFER_OK с тегом, SHA-1, SHA-256 / MANIFEST_OK
+ALL_IMAGES_CHECKED и 4 строки OK act-processor-… с Image ID и дайджестом OCI / OFFLINE RELEASE VERIFIED
 Сервис, Health, Ports для четырёх контейнеров
 HTTP_API_OK, DOCS_OK, проверка ограничений по источникам
 OCR_TLS_PENDING либо 4 ответа через --resolve и HTTPS в браузере без предупреждений

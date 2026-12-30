@@ -62,6 +62,7 @@ case "${0##*/}" in
     [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *BatchMode=yes* &&
        "$*" == *UpdateHostKeys=no* && "$*" == *ForwardAgent=no* ]] || exit 99
     case "$*" in
+      *'echo PREFLIGHT_OK'*) exit 0 ;;
       *'bash -seuo pipefail') exec bash -seuo pipefail ;;
       *'mkdir act-inbox') [[ $CASE != untrusted ]] || exit 255 ;;
       *'ocr.delta.local:act-inbox/') [[ $CASE != scp_error ]] || exit 1 ;;
@@ -81,7 +82,7 @@ esac
 
 
 def run(tmp_path, block, scenario):
-    for name in "bash awk sha256sum cat mktemp".split():
+    for name in "bash awk sha256sum cat mktemp rm rmdir".split():
         (tmp_path / name).symlink_to(shutil.which(name))
     for name in "git curl ssh scp docker".split():
         stub = tmp_path / name
@@ -119,3 +120,66 @@ def test_platform_filters_local_logs(tmp_path):
     assert trace == ["ssh", "ssh"]
     assert result.stdout.splitlines() == ["OCR_CHAT_HTTP_200_15M 1", "VLLM_UNKNOWN"]
     assert not result.stderr
+
+
+@pytest.mark.parametrize("scenario", ["ok", "tag", "badfile", "missing", "corrupt", "symlink", "empty"])
+def test_browser_transfer(tmp_path, scenario):
+    b = f"act-processor-{TAG}.tar.gz"
+    folder = tmp_path / "test downloads"
+    folder.mkdir()
+    (folder / b).write_bytes(b"synthetic" if scenario != "corrupt" else b"other")
+    if scenario == "symlink":
+        (folder / b).rename(folder / "other")
+        (folder / b).symlink_to("other")
+    if scenario != "missing":
+        (folder / (b + ".sha256")).write_text(f"{TEST_SUM}  {b if scenario != 'badfile' else 'other'}\n")
+    sha = REV if scenario != "tag" else "0" * 40
+    profile = f'ocr_release_dir="{folder}"\nocr_release_rev="{sha}"\n'
+    if scenario == "empty":
+        profile = 'ocr_release_dir=""\n'
+    result, trace = run(tmp_path, profile + TRANSFER, "no_tag")
+    if scenario == "ok":
+        assert trace == ["ssh", "scp"] and result.returncode == 0
+        assert f"TRANSFER_OK {TAG} {REV} {TEST_SUM}" in result.stdout
+    else:
+        assert trace == [] and result.returncode and "TRANSFER_OK" not in result.stdout
+
+
+@pytest.mark.parametrize("case", ["ok", "wrong_tag", "corrupt", "denied"])
+def test_browser_preflight_does_not_transfer(tmp_path, case):
+    preflight, = (b for b in BLOCKS if "BROWSER_RELEASE_OK" in b)
+    remote = preflight.split("<<'REMOTE'\n", 1)[1].split("\nREMOTE\n", 1)[0]
+    subprocess.run(["bash", "-n"], input=remote, text=True, check=True)
+    subprocess.run(["bash", "-n"], input=remote.split("<<'PREFLIGHT'\n")[1].removesuffix("\nPREFLIGHT"),
+                   text=True, check=True)
+    for name in "cat sha256sum awk".split():
+        (tmp_path / name).symlink_to(shutil.which(name))
+    for name in ("ssh", "scp"):
+        file = tmp_path / name
+        file.write_text('#!/bin/bash\necho "${0##*/}" >> calls\n[[ $CASE != denied ]]\n')
+        file.chmod(0o700)
+    b = f"act-processor-{TAG}.tar.gz"
+    (tmp_path / b).write_bytes(b"synthetic" if case != "corrupt" else b"other")
+    (tmp_path / (b + ".sha256")).write_text(f"{TEST_SUM}  {b}\n")
+    result = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", preflight.replace(SUM, TEST_SUM)],
+        cwd=tmp_path, env=dict(PATH=str(tmp_path), CASE=case, ocr_release_dir=str(tmp_path),
+                              ocr_release_rev=REV if case != "wrong_tag" else "0" * 40),
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+    )
+    assert (result.returncode == 0) == (case == "ok")
+    if case in ("ok", "denied"):
+        assert "BROWSER_RELEASE_OK" in result.stdout
+        assert (tmp_path / "calls").read_text().splitlines() == ["ssh"]
+    else:
+        assert not (tmp_path / "calls").exists()
+
+
+@pytest.mark.parametrize("scenario", ["simple", "wrong_tag", "missing_asset", "wrong_sum", "corrupt"])
+def test_direct_preflight_verifies_both_assets(tmp_path, scenario):
+    block, = (b for b in BLOCKS if "BROWSER_RELEASE_OK" in b)
+    result, trace = run(tmp_path, block, scenario)
+    assert (result.returncode == 0) == (scenario == "simple")
+    assert trace == (["ssh"] if scenario == "simple" else [])
+    assert ("RELEASE_TAG_OK" in result.stdout) == (scenario == "simple")
+    assert not list(tmp_path.glob("tmp.*"))
